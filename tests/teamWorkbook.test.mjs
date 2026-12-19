@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import readXlsxFile from 'read-excel-file/node'
-import { eventGame, departments } from '../src/auction.ts'
 import { teamWorkbook } from '../src/teamWorkbook.ts'
+import { rosterGame } from './fixture.mjs'
 
 test('workbook accounts for the full roster and added teams with Excel-safe tabs', async () => {
-  const game = eventGame()
+  const game = rosterGame()
+  game.departments[0] = 'Stage & Sets'
   game.teams.push({
     name: 'Ice / Snow? [North]: * Champions',
     captain: 'Captain Seven',
@@ -26,6 +27,7 @@ test('workbook accounts for the full roster and added teams with Excel-safe tabs
     summary.data.slice(3).reduce((sum, row) => sum + row[2], 0),
     97,
   )
+  assert.deepEqual(tabs[0].data[3], ['=1+1', 'Stage & Sets', 30])
   for (const [index, tab] of tabs.entries()) {
     assert.ok(tab.sheet.length <= 31)
     assert.doesNotMatch(tab.sheet, /[\\/:?*\[\]]/)
@@ -43,7 +45,7 @@ test('workbook accounts for the full roster and added teams with Excel-safe tabs
     assert.ok(tab.data[1][0].includes(captain))
     assert.deepEqual(
       tab.data.slice(3),
-      players.map((p) => [p.name, departments[p.dept], 30]),
+      players.map((p) => [p.name, game.departments[p.dept], 30]),
     )
   }
 })

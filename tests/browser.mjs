@@ -30,50 +30,69 @@ try {
     await page.setViewportSize({ width, height: 844 })
     await noOverflow()
   }
-  await text('Player 1 of 97')
-  await text('PB Gowda')
-  await page.evaluate(() => {
-    localStorage.removeItem('lwp.auction.v2')
+  const field = (name) => page.getByRole('textbox', { name, exact: true })
+  const heading = (name) =>
+    page.getByRole('heading', { level: 1, name, exact: true }).waitFor()
+  const departmentNames = () =>
+    page
+      .getByRole('textbox', { name: /^Department \d+ name$/ })
+      .evaluateAll((inputs) => inputs.map((input) => input.value))
+  await heading('No players yet')
+  await text('Setup needed')
+  await page.evaluate(() =>
     localStorage.setItem(
-      'lwp.auction.v1',
-      JSON.stringify({ phase: 'ready', queue: [] }),
-    )
-  })
-  await page.reload()
-  await click('Player 1 of 97')
-  await page.getByText('97. Shruthi Sunagar').waitFor()
-  await click('Close')
-  await click('Setup')
-  assert.equal(await page.locator('textarea').count(), 11)
-  await page
-    .getByRole('textbox', { name: 'Captain 1', exact: true })
-    .fill('Host One')
-  await click('Clear player list')
-  await page
-    .getByRole('textbox', { name: 'Team 1', exact: true })
-    .fill('Snow Team')
-  await page
-    .getByRole('textbox', {
-      name: 'Government & Corporate Events',
-      exact: true,
-    })
-    .fill('Jo Doe\nAlex Example')
-  await page
-    .getByRole('textbox', { name: 'Iksha & Kalanation', exact: true })
-    .fill('Sam Last')
-  await click('Save setup')
-  await text('Jo Doe')
-  await text('Round 1')
-  assert.doesNotMatch(
-    await page.locator('main').innerText(),
-    /Government & Corporate Events/,
+      'lwp.auction.v2',
+      JSON.stringify({ phase: 'ready', queue: [{ name: 'Old', dept: 10 }] }),
+    ),
   )
+  await page.reload()
+  await heading('No players yet')
+  await click('Open Setup')
+  assert.equal(await page.locator('textarea').count(), 8)
+  assert.deepEqual(await departmentNames(), [
+    'Production',
+    'Decor',
+    'Design',
+    'Accounts & Admin',
+    'Client Servicing & Social Media',
+    'Others 1',
+    'Others 2',
+    'Others 3',
+  ])
+  await field('Captain 1').fill('Host One')
+  await field('Team 1').fill('Snow Team')
+  await field('Players in Production').fill('Jo Doe\nAlex Example')
+  await field('Department 5 name').fill('Client Services')
+  await field('Players in Client Services').fill('Sam Last')
+  assert.equal(await button('Remove Production').count(), 0)
+  await click('Remove Others 3')
+  assert.equal(await page.locator('textarea').count(), 7)
+  await click('Add department')
+  await field('Department 8 name').fill('production')
+  await click('Save setup')
+  await text('Choose a different name for each department.')
+  await field('Department 8 name').fill('Guests')
+  await field('Players in Guests').fill('Zed Guest')
+  await click('Save setup')
+  await heading('Jo Doe')
+  await text('Round 1')
+  assert.doesNotMatch(await page.locator('main').innerText(), /Production/)
   await click('Auction rules')
   await text('15 seconds for live bidding')
+  await text('Choose who goes next')
   await click('Close')
-  await click('Player 1 of 3')
-  await page.getByText('3. Sam Last').waitFor()
-  await click('Close')
+  await click('Player 1 of 4')
+  await page.getByText('4. Zed Guest').waitFor()
+  assert.equal(await button('Bring up Sam Last').count(), 0)
+  assert.equal(await button('Bring up Zed Guest').count(), 0)
+  await click('Bring up Alex Example')
+  await heading('Alex Example')
+  await page.reload()
+  await heading('Alex Example')
+  await click('Player 1 of 4')
+  await page.getByText('2. Jo Doe').waitFor()
+  await click('Bring up Jo Doe')
+  await heading('Jo Doe')
   await click('Start bidding')
   await page.getByRole('combobox').selectOption('80')
   await page.locator('.cards button').first().click()
@@ -113,6 +132,11 @@ try {
   await click('Start bidding')
   await page.locator('.cards button').last().click()
   await click('Sell now')
+  await click('Next player')
+  await heading('Zed Guest')
+  await click('Start bidding')
+  await page.locator('.cards button').nth(2).click()
+  await click('Sell now')
   await click('Finish auction')
   await text('Auction complete')
   await click('View teams')
@@ -137,27 +161,21 @@ try {
     0,
     1000,
   ])
+  assert.deepEqual(tabs[0].data[5], ['Snow Squad', 'Captain 3', 1, 20, 980])
   assert.equal(tabs[1].sheet, '1. Snow Team')
-  assert.deepEqual(tabs[1].data.slice(3), [
-    ['Jo Doe', 'Government & Corporate Events', 80],
-  ])
-  assert.deepEqual(tabs[6].data.slice(3), [
-    ['Sam Last', 'Iksha & Kalanation', 20],
-  ])
+  assert.deepEqual(tabs[1].data.slice(3), [['Jo Doe', 'Production', 80]])
+  assert.deepEqual(tabs[3].data.slice(3), [['Zed Guest', 'Guests', 20]])
+  assert.deepEqual(tabs[6].data.slice(3), [['Sam Last', 'Client Services', 20]])
   assert.equal(tabs[7].sheet, 'Unsold')
-  assert.deepEqual(tabs[7].data.slice(3), [
-    ['Alex Example', 'Government & Corporate Events'],
-  ])
+  assert.deepEqual(tabs[7].data.slice(3), [['Alex Example', 'Production']])
   await page.setViewportSize({ width: 1440, height: 844 })
   await click('History')
   const download = page.waitForEvent('download')
   await click('Export CSV')
   const csv = await readFile(await (await download).path(), 'utf8')
-  assert.match(
-    csv,
-    /Jo Doe","Government & Corporate Events","Snow Team","Host One","80"/,
-  )
-  assert.match(csv, /Alex Example","Government & Corporate Events","Unsold"/)
+  assert.match(csv, /Jo Doe","Production","Snow Team","Host One","80"/)
+  assert.match(csv, /Alex Example","Production","Unsold"/)
+  assert.match(csv, /Zed Guest","Guests","Snow Squad","Captain 3","20"/)
   await click('Setup')
   dismiss = true
   const confirmation = page.waitForEvent('dialog')
@@ -172,8 +190,8 @@ try {
   await click('Setup')
   await click('Reset auction')
   await page.reload()
-  await text('Player 1 of 3')
-  await text('Jo Doe')
+  await text('Player 1 of 4')
+  await heading('Jo Doe')
   await text('Host One')
   await text('Snow Team')
   await click('History')
@@ -181,14 +199,16 @@ try {
   await click('Back to auction')
   await click('Skip player')
   await click('Setup')
-  await click('Restore event roster')
+  await click('Clear player list')
+  await field('Players in Design').fill('P1\nP2\nP3\nP4\nP5\nP6\nP7')
   await click('Start new auction')
   await page.reload()
-  await text('Player 1 of 97')
+  await text('Player 1 of 7')
+  await heading('P1')
   await text('Host One')
   await text('Snow Team')
-  assert.ok(await page.evaluate(() => localStorage.getItem('lwp.auction.v1')))
-  const teamField = (name) => page.getByRole('textbox', { name, exact: true })
+  assert.ok(await page.evaluate(() => localStorage.getItem('lwp.auction.v2')))
+  const teamField = field
   await click('Start bidding')
   await page.getByRole('combobox').selectOption('150')
   await page.locator('.team').first().click()
@@ -218,6 +238,9 @@ try {
     await teamField('Team ' + n).fill('Group ' + n)
     await teamField('Captain ' + n).fill('Leader ' + n)
   }
+  assert.equal(await button('Remove Design').count(), 0)
+  await click('Remove Decor')
+  await field('Department 2 name').fill('Design Studio')
   await click('Save setup')
   await text('Paused')
   await click('Resume')
@@ -236,18 +259,24 @@ try {
   await text('960 pts left')
   await text('850 pts left')
   await text('Leader 11')
+  assert.equal(
+    await page.getByText('Design Studio', { exact: true }).count(),
+    2,
+  )
   await click('History')
   const updated = page.waitForEvent('download')
   await click('Export CSV')
-  assert.match(
-    await readFile(await (await updated).path(), 'utf8'),
-    /Group 11","Leader 11","40"/,
-  )
+  const updatedCsv = await readFile(await (await updated).path(), 'utf8')
+  assert.match(updatedCsv, /P1","Design Studio","Snow Team","Host One","150"/)
+  assert.match(updatedCsv, /P2","Design Studio","Group 11","Leader 11","40"/)
   await click('Setup')
+  assert.equal(await page.locator('textarea').count(), 7)
+  assert.equal((await departmentNames())[1], 'Design Studio')
   await click('Reset auction')
   await page.reload()
   await text('Leader 11')
-  await text('Player 1 of 97')
+  await text('Player 1 of 7')
+  await heading('P1')
   assert.equal(
     await page.locator('.team').filter({ hasText: '1,000' }).count(),
     11,

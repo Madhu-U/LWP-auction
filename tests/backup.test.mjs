@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { act, departments, eventGame } from '../src/auction.ts'
+import { act } from '../src/auction.ts'
 import { readBackup } from '../src/backup.ts'
+import { rosterGame } from './fixture.mjs'
 
-const encode = (game) =>
-  JSON.stringify({ format: 'lwp-auction-v1', departments, game })
+const encode = (game) => JSON.stringify({ format: 'lwp-auction-v2', game })
 
 test('restoring a running auction applies an elapsed deadline only once', () => {
-  const active = act(eventGame(), { type: 'start' }, 0)
+  const active = act(rosterGame(), { type: 'start' }, 0)
   const game = act(active, { type: 'bid', team: 3, price: 60 }, 2000)
   const restored = readBackup(encode(game), 41000)
   assert.equal(restored.phase, 'sold')
@@ -18,7 +18,7 @@ test('restoring a running auction applies an elapsed deadline only once', () => 
 
 test('a paused auction keeps its exact remaining time in a backup', () => {
   const game = act(
-    act(eventGame(), { type: 'start' }, 0),
+    act(rosterGame(), { type: 'start' }, 0),
     { type: 'pause' },
     5300,
   )
@@ -27,7 +27,7 @@ test('a paused auction keeps its exact remaining time in a backup', () => {
 
 test('reject incompatible files and invalid teams, bids and players', () => {
   assert.throws(() => readBackup('{"game":{}}', 0))
-  const game = eventGame()
+  const game = rosterGame()
   assert.throws(() => readBackup(encode({ ...game, teams: [] }), 0))
   assert.throws(() =>
     readBackup(encode({ ...game, queue: [{ name: 'x', dept: 999 }] }), 0),
@@ -36,10 +36,47 @@ test('reject incompatible files and invalid teams, bids and players', () => {
     readBackup(encode({ ...game, bids: [{ team: 8, price: 20 }] }), 0),
   )
   assert.throws(() => readBackup(encode({ ...game, phase: 'sold' }), 0))
+  assert.throws(() =>
+    readBackup(
+      JSON.stringify({
+        format: 'lwp-auction-v1',
+        departments: game.departments,
+        game,
+      }),
+      0,
+    ),
+  )
+  const { departments, ...noDepartments } = game
+  assert.throws(() => readBackup(encode(noDepartments), 0))
+  assert.throws(() => readBackup(encode({ ...game, departments: [] }), 0))
+  assert.throws(() =>
+    readBackup(
+      encode({
+        ...game,
+        departments: [...departments.slice(0, 7), 'production'],
+      }),
+      0,
+    ),
+  )
+  assert.throws(() =>
+    readBackup(encode({ ...game, departments: departments.slice(0, 7) }), 0),
+  )
+})
+
+test('renamed and added departments survive a backup', () => {
+  const game = rosterGame()
+  game.departments = ['Stagecraft', ...game.departments.slice(1), 'Guests']
+  game.queue.push({ name: 'Guest One', dept: 8 })
+  const sold = act(
+    act(game, { type: 'start' }, 0),
+    { type: 'bid', team: 2, price: 150 },
+    100,
+  )
+  assert.deepEqual(readBackup(encode(sold), 200), sold)
 })
 
 test('backup validation follows the number of teams for live bids and results', () => {
-  const game = eventGame()
+  const game = rosterGame()
   game.teams.push({ name: 'Ice Caps', captain: 'Seventh Captain' })
   const active = act(game, { type: 'start' }, 0)
   const bidding = act(active, { type: 'bid', team: 6, price: 70 }, 500)

@@ -3,7 +3,7 @@ import writeXlsxFile, {
   type Sheet,
   type FileContent,
 } from 'write-excel-file/browser'
-import { budget, departments, standings, type Game } from './auction.ts'
+import { budget, standings, type Game } from './auction.ts'
 
 function worksheet(
   sheet: string,
@@ -109,7 +109,11 @@ export function teamWorkbook(game: Game) {
           ['Department', 38],
           ['Winning bid', 19],
         ],
-        team.players.map((p) => [p.name, departments[p.dept], p.bid!.price]),
+        team.players.map((p) => [
+          p.name,
+          game.departments[p.dept],
+          p.bid!.price,
+        ]),
       ),
     ),
   ]
@@ -123,7 +127,7 @@ export function teamWorkbook(game: Game) {
           ['Player', 40],
           ['Department', 38],
         ],
-        unsold.map((p) => [p.name, departments[p.dept]]),
+        unsold.map((p) => [p.name, game.departments[p.dept]]),
       ),
     )
   return writeXlsxFile(sheets, { worker: false })

@@ -305,6 +305,9 @@ article,
   padding: 22px 4%;
   gap: 26px;
 }
+.tray.solo {
+  justify-content: center;
+}
 .stat {
   gap: 16px;
   flex: 1;
@@ -637,6 +640,12 @@ select {
 .row small {
   margin-top: 4px;
 }
+.queueHint {
+  margin-bottom: 6px;
+}
+.row .outline {
+  flex: none;
+}
 .row b {
   white-space: nowrap;
   color: var(--green);
@@ -774,7 +783,32 @@ label {
   font-weight: 660;
 }
 .groups {
-  align-items: end;
+  align-items: start;
+}
+.deptHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deptHead input {
+  flex: 1;
+  font-weight: 620;
+}
+.deptCount {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.deptHead button {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  color: var(--muted);
+}
+.deptHead button:enabled:hover {
+  color: var(--red);
+  background: #fff1ee;
 }
 .teamActions {
   display: flex;

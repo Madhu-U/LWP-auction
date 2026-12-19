@@ -7,15 +7,15 @@ import {
   standings,
   newGame,
   resetAuction,
-  departments,
 } from '../src/auction.ts'
+import { rosterGame } from './fixture.mjs'
 
 const start = (g) => act(g, { type: 'start' }, 0)
 const bid = (g, team, price, t = 1) => act(g, { type: 'bid', team, price }, t)
 const next = (g) => act(g, { type: 'next' }, 100)
 const sell = (g, i) => next(bid(start(g), i, 150))
 test('10 seconds for opening bids, then exactly 15 seconds to raise in tens', () => {
-  let g = start(eventGame())
+  let g = start(rosterGame())
   for (const invalid of [0, 15, 25, 160, Infinity])
     assert.equal(bid(g, 0, invalid), g)
   g = bid(g, 0, 80, 9999)
@@ -32,7 +32,7 @@ test('10 seconds for opening bids, then exactly 15 seconds to raise in tens', ()
   assert.equal(advance(g, 50000), g)
 })
 test('pause, reload, undo and resume preserve remaining time', () => {
-  let g = act(bid(start(eventGame()), 0, 50), { type: 'pause' }, 9200)
+  let g = act(bid(start(rosterGame()), 0, 50), { type: 'pause' }, 9200)
   assert.equal(bid(g, 1, 60), g)
   g = act(JSON.parse(JSON.stringify(g)), { type: 'undoBid' }, 50000)
   assert.equal(g.bids.length, 0)
@@ -42,21 +42,25 @@ test('pause, reload, undo and resume preserve remaining time', () => {
   assert.equal(advance(g, 75800).phase, 'unsold')
 })
 test('cap closes immediately, undo restores player and points', () => {
-  let g = bid(start(eventGame()), 4, 150)
+  let g = bid(start(rosterGame()), 4, 150)
   assert.equal(g.phase, 'sold')
   assert.equal(standings(g)[4].left, 850)
-  assert.deepEqual(act(g, { type: 'undoResult' }, 100), eventGame())
+  assert.deepEqual(act(g, { type: 'undoResult' }, 100), rosterGame())
 })
 test('sit out until counts equal, then allow all six again', () => {
-  let g = sell(eventGame(), 0)
+  let g = sell(rosterGame(), 0)
   assert.equal(standings(g)[0].reason, 'Sitting out')
   assert.equal(bid(start(g), 0, 20).bids.length, 0)
   for (let i = 1; i < 6; i++) g = sell(g, i)
   assert.ok(standings(g).every((t) => !t.reason))
 })
 test('first picks for teams left out of a short department', () => {
-  const g = eventGame()
-  let s = newGame(g.teams, [...g.queue.slice(0, 2), ...g.queue.slice(8, 14)])
+  const g = rosterGame()
+  let s = newGame(
+    g.teams,
+    [...g.queue.slice(0, 2), ...g.queue.slice(8, 14)],
+    g.departments,
+  )
   s = sell(sell(s, 0), 1)
   for (let i = 2; i < 6; i++) {
     assert.equal(standings(s)[0].reason, 'Waiting for first picks')
@@ -66,7 +70,7 @@ test('first picks for teams left out of a short department', () => {
   assert.equal(standings(s)[1].reason, '')
 })
 test('budget cap and exhausted teams do not deadlock the department', () => {
-  const g = eventGame()
+  const g = rosterGame()
   g.history = Array.from({ length: 7 }, (_, i) => ({
     name: 'Player ' + i,
     dept: 0,
@@ -81,13 +85,13 @@ test('budget cap and exhausted teams do not deadlock the department', () => {
   assert.equal(standings(t)[0].reason, '')
 })
 test('skip and no bids both go to unsold and can be retried', () => {
-  let g = next(act(eventGame(), { type: 'skip' }, 0))
+  let g = next(act(rosterGame(), { type: 'skip' }, 0))
   g = next(advance(start(g), 50000))
   assert.equal(g.history.length, 2)
-  assert.deepEqual(act(g, { type: 'retry' }, 50000), eventGame())
+  assert.deepEqual(act(g, { type: 'retry' }, 50000), rosterGame())
 })
 test('full event completes without double sales', () => {
-  let g = eventGame()
+  let g = rosterGame()
   while (g.queue.length) {
     const i = standings(g).findIndex((t) => !t.reason && t.left >= 20)
     assert.notEqual(i, -1)
@@ -103,36 +107,48 @@ test('full event completes without double sales', () => {
   )
 })
 
-test('the hierarchy chart groups list each player once', () => {
-  const { queue, teams } = eventGame()
-  const counts = Object.fromEntries(
-    departments.map((label, i) => [
-      label,
-      queue.filter((p) => p.dept === i).length,
-    ]),
-  )
-  assert.deepEqual(counts, {
-    'Government & Corporate Events': 8,
-    'Government & Sports Events': 9,
-    'LWE, IPs & Concerts': 5,
-    'Design Team': 8,
-    'Iksha & Kalanation': 23,
-    'Accounts and Finance': 14,
-    Admin: 3,
-    Warehouse: 4,
-    'Labour and Support Staff': 16,
-    Interns: 3,
-    Leadership: 4,
-  })
-  assert.equal(
-    new Set(queue.map((p) => p.name.toLowerCase().replace(/[. ]/g, ''))).size,
-    97,
-  )
+test('the event starts with eight empty departments and six teams', () => {
+  const { queue, history, teams, departments } = eventGame()
+  assert.deepEqual(departments, [
+    'Production',
+    'Decor',
+    'Design',
+    'Accounts & Admin',
+    'Client Servicing & Social Media',
+    'Others 1',
+    'Others 2',
+    'Others 3',
+  ])
+  assert.deepEqual(queue, [])
+  assert.deepEqual(history, [])
   assert.equal(teams.length, 6)
+  assert.equal(start(eventGame()).phase, 'ready')
+})
+
+test('the host can bring up any player left in the current department before bidding', () => {
+  const g = rosterGame()
+  const picked = act(g, { type: 'pick', index: 3 }, 0)
+  const names = g.queue.map((p) => p.name)
+  assert.deepEqual(
+    picked.queue.map((p) => p.name),
+    [names[3], ...names.slice(0, 3), ...names.slice(4)],
+  )
+  for (const index of [0, 8, -1, 1.5, 200])
+    assert.equal(act(g, { type: 'pick', index }, 0), g)
+  const empty = eventGame()
+  assert.equal(act(empty, { type: 'pick', index: 1 }, 0), empty)
+  const running = start(g)
+  assert.equal(act(running, { type: 'pick', index: 1 }, 1), running)
+  const sold = bid(running, 0, 150)
+  assert.equal(act(sold, { type: 'pick', index: 1 }, 1), sold)
+  const after = sell(picked, 0)
+  assert.equal(after.history[0].name, g.queue[3].name)
+  assert.equal(after.queue[0].name, g.queue[0].name)
+  assert.equal(standings(after)[0].reason, 'Sitting out')
 })
 
 test('an added team gets its own budget without shifting earlier sales', () => {
-  const game = sell(eventGame(), 2)
+  const game = sell(rosterGame(), 2)
   game.teams.push({ name: 'Polar Bears', captain: 'Host Seven' })
   const before = standings(game)
   assert.equal(before[2].left, 850)
@@ -149,7 +165,7 @@ test('an added team gets its own budget without shifting earlier sales', () => {
 })
 
 test('the seventh team gets first pick after a department of six', () => {
-  const game = eventGame()
+  const game = rosterGame()
   game.queue = [...game.queue.slice(0, 6), ...game.queue.slice(8, 15)]
   game.teams.push({ name: 'Polar Bears', captain: 'Host Seven' })
   let g = game
@@ -171,11 +187,15 @@ test('the seventh team gets first pick after a department of six', () => {
 
 test('reset restores custom teams and players after sales, skips and a live bid', () => {
   const teams = [...eventGame().teams, { name: 'Ice', captain: 'Kim' }]
-  const game = newGame(teams, [
-    { name: 'Anna', dept: 0 },
-    { name: 'Ben', dept: 0 },
-    { name: 'Joe', dept: 1 },
-  ])
+  const game = newGame(
+    teams,
+    [
+      { name: 'Anna', dept: 0 },
+      { name: 'Ben', dept: 0 },
+      { name: 'Joe', dept: 1 },
+    ],
+    ['Stage', 'Lights'],
+  )
   const sold = sell(game, 6)
   const skipped = next(act(sold, { type: 'skip' }, 0))
   const active = advance(bid(start(skipped), 0, 40), 10000)
@@ -189,7 +209,7 @@ test('reset restores custom teams and players after sales, skips and a live bid'
 
 test('older live saves cap the remaining time at 15 seconds without extending shorter bids', () => {
   const old = {
-    ...eventGame(),
+    ...rosterGame(),
     phase: 'live',
     remaining: 30000,
     deadline: 40000,

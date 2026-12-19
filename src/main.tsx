@@ -23,6 +23,7 @@ import {
   X,
   Download,
   ArrowRight,
+  ArrowUpToLine,
   ListOrdered,
   Check,
   Trophy,
@@ -39,7 +40,6 @@ import { teamWorkbook } from './teamWorkbook'
 import {
   act,
   advance,
-  departments,
   maximum,
   minimum,
   step,
@@ -76,7 +76,7 @@ const icons = [
   snowflake,
 ]
 const bidKeys = '1234567890'
-const storageKey = 'lwp.auction.v2'
+const storageKey = 'lwp.auction.v3'
 const pages = [
   ['Auction', Gavel],
   ['Teams', Users],
@@ -114,7 +114,7 @@ function exportResults(g: Game) {
     ['Player', 'Department', 'Team', 'Captain', 'Points'],
     ...g.history.map(({ name, dept, bid }) => [
       name,
-      departments[dept],
+      g.departments[dept],
       bid ? g.teams[bid.team].name : 'Unsold',
       bid ? g.teams[bid.team].captain : '',
       bid ? String(bid.price) : '',
@@ -209,7 +209,9 @@ function App({
     paused = active && g.deadline === null
   const ready = g.phase === 'ready',
     result = !active && !ready,
-    done = ready && !g.queue.length
+    finished = ready && !g.queue.length,
+    empty = finished && !g.history.length,
+    done = finished && !empty
   const player = result ? g.history.at(-1) : g.queue[0]
   const teams = standings(g)
   const expanded = teams.length > startingTeamNames.length
@@ -484,20 +486,30 @@ function App({
               <section className="stage hero" data-enter="">
                 <div className="sky">
                   <Winter />
-                  <div className="center" key={queueIndex} aria-live="polite">
+                  <div
+                    className="center"
+                    key={`${queueIndex}-${player?.name}`}
+                    aria-live="polite"
+                  >
                     <div className="kicker">
                       <span />
                       {done
                         ? 'All rounds complete'
-                        : result
-                          ? status
-                          : `Round ${round}`}
+                        : empty
+                          ? 'Setup needed'
+                          : result
+                            ? status
+                            : `Round ${round}`}
                       <span />
                     </div>
                     <h1
                       className={(player?.name.length ?? 0) > 22 ? 'long' : ''}
                     >
-                      {done ? 'Auction complete' : player!.name}
+                      {done
+                        ? 'Auction complete'
+                        : empty
+                          ? 'No players yet'
+                          : player!.name}
                     </h1>
                     {result ? (
                       <div className="outcome">
@@ -514,6 +526,10 @@ function App({
                       <div className="outcome">
                         {count(g.history.length - unsold)} sold · {unsold}{' '}
                         unsold
+                      </div>
+                    ) : empty ? (
+                      <div className="outcome">
+                        Add players to each department in Setup.
                       </div>
                     ) : leader ? (
                       <div className="outcome">
@@ -543,6 +559,19 @@ function App({
                       View teams
                       <ArrowRight />
                     </button>
+                  </div>
+                ) : empty ? (
+                  <div className="tray solo">
+                    <div className="buttons">
+                      <button
+                        className="primary"
+                        disabled={conflict}
+                        onClick={() => show('Auction setup')}
+                      >
+                        <Settings2 />
+                        Open Setup
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="tray">
@@ -720,7 +749,7 @@ function App({
                   </div>
                 )}
               </div>
-              {ready && !done && !available && (
+              {ready && !finished && !available && (
                 <p role="alert">
                   No team can afford the minimum bid. Skip this player to
                   continue.
@@ -840,7 +869,7 @@ function App({
                       <div className="row" key={j}>
                         <span>
                           {p.name}
-                          <small>{departments[p.dept]}</small>
+                          <small>{g.departments[p.dept]}</small>
                         </span>
                         <b>{p.bid!.price} pts</b>
                       </div>
@@ -876,7 +905,7 @@ function App({
                       <div className="row" key={i}>
                         <span>
                           {p.name}
-                          <small>{departments[p.dept]}</small>
+                          <small>{g.departments[p.dept]}</small>
                         </span>
                         <strong>
                           {p.bid ? teams[p.bid.team].name : 'Unsold'}
@@ -931,13 +960,36 @@ function App({
             <div className="scroll">
               {modal === 'Player queue' ? (
                 <>
+                  {ready && (
+                    <p className="queueHint">
+                      Bring up any player left in this department before bidding
+                      starts.
+                    </p>
+                  )}
                   {g.queue.map((p, i) => (
                     <div className="row" key={i}>
                       <span>
                         {g.history.length + i + 1}. {p.name}
-                        <small>{departments[p.dept]}</small>
+                        <small>{g.departments[p.dept]}</small>
                       </span>
-                      {!i && <b>Current</b>}
+                      {!i ? (
+                        <b>Current</b>
+                      ) : (
+                        ready &&
+                        p.dept === g.queue[0].dept && (
+                          <button
+                            className="outline"
+                            aria-label={'Bring up ' + p.name}
+                            onClick={() => {
+                              send({ type: 'pick', index: i })
+                              setModal(null)
+                            }}
+                          >
+                            <ArrowUpToLine />
+                            Bring up
+                          </button>
+                        )
+                      )}
                     </div>
                   ))}
                 </>
@@ -945,8 +997,8 @@ function App({
                 <>
                   <h3>1,000 points per team</h3>
                   <p>
-                    Use Setup to add teams, name captains and review the player
-                    list. New teams start with the full budget, even
+                    Use Setup to add teams, name captains, and edit departments
+                    and players. New teams start with the full budget, even
                     mid-auction.
                   </p>
                   <h3>{opening / 1000} seconds for opening bids</h3>
@@ -970,6 +1022,12 @@ function App({
                     at least 20 points can bid. If a department has fewer
                     players than teams, teams left out get first pick in the
                     next department.
+                  </p>
+                  <h3>Choose who goes next</h3>
+                  <p>
+                    Departments go in the order set in Setup. Before bidding
+                    starts, tap the player count to bring up anyone left in the
+                    current department.
                   </p>
                   <h3>Corrections and breaks</h3>
                   <p>

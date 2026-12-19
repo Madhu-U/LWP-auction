@@ -1,6 +1,13 @@
-import { roster } from './roster.ts'
-
-export const departments = Object.keys(roster)
+export const defaultDepartments = [
+  'Production',
+  'Decor',
+  'Design',
+  'Accounts & Admin',
+  'Client Servicing & Social Media',
+  'Others 1',
+  'Others 2',
+  'Others 3',
+]
 export const startingTeamNames = [
   'Sleigh Riders',
   'Reindeer Rebels',
@@ -21,6 +28,7 @@ export type Bid = { team: number; price: number }
 export type Result = Player & { bid?: Bid }
 export type Game = {
   teams: Team[]
+  departments: string[]
   queue: Player[]
   history: Result[]
   bids: Bid[]
@@ -28,9 +36,14 @@ export type Game = {
   remaining: number
   deadline: number | null
 }
-export function newGame(teams: Team[], queue: Player[]): Game {
+export function newGame(
+  teams: Team[],
+  queue: Player[],
+  departments: string[],
+): Game {
   return {
     teams,
+    departments,
     queue,
     history: [],
     bids: [],
@@ -43,17 +56,14 @@ export function resetAuction(g: Game) {
   const players = [...g.history, ...g.queue]
     .map(({ name, dept }) => ({ name, dept }))
     .sort((a, b) => a.dept - b.dept)
-  return newGame(g.teams, players)
+  return newGame(g.teams, players, g.departments)
 }
 export function eventGame() {
   const teams = startingTeamNames.map((name, i) => ({
     name,
     captain: `Captain ${i + 1}`,
   }))
-  const queue = Object.values(roster).flatMap((names, dept) =>
-    names.map((name) => ({ name, dept })),
-  )
-  return newGame(teams, queue)
+  return newGame(teams, [], [...defaultDepartments])
 }
 export function standings(g: Game) {
   const dept = g.queue[0]?.dept
@@ -123,6 +133,7 @@ export function advance(g: Game, now: number): Game {
 }
 export type Action =
   | { type: 'bid'; team: number; price: number }
+  | { type: 'pick'; index: number }
   | {
       type:
         | 'start'
@@ -185,6 +196,15 @@ export function act(state: Game, a: Action, now: number): Game {
       return active && g.bids.length ? finish(g) : g
     case 'skip':
       return ready && g.queue.length ? finish(g) : g
+    case 'pick': {
+      const chosen = g.queue[a.index]
+      if (!ready || !a.index || !chosen || chosen.dept !== g.queue[0].dept)
+        return g
+      return {
+        ...g,
+        queue: [chosen, ...g.queue.filter((_, i) => i !== a.index)],
+      }
+    }
     case 'next':
       return !active && !ready
         ? { ...g, bids: [], phase: 'ready', remaining: opening }

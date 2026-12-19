@@ -1,7 +1,6 @@
 import {
   advance,
   budget,
-  departments,
   maximum,
   minimum,
   startingTeamNames,
@@ -14,10 +13,9 @@ import {
 
 export function downloadBackup(game: Game) {
   const link = document.createElement('a')
-  const blob = new Blob(
-    [JSON.stringify({ format: 'lwp-auction-v1', departments, game })],
-    { type: 'application/json' },
-  )
+  const blob = new Blob([JSON.stringify({ format: 'lwp-auction-v2', game })], {
+    type: 'application/json',
+  })
   link.href = URL.createObjectURL(blob)
   link.download =
     'auction-' +
@@ -30,8 +28,13 @@ export function downloadBackup(game: Game) {
 function validName(v: unknown) {
   return typeof v === 'string' && v.trim().length > 0 && v.length <= 64
 }
-function validPlayer(p: Player) {
-  return validName(p.name) && Number.isInteger(p.dept) && !!departments[p.dept]
+function validPlayer(p: Player, departmentCount: number) {
+  return (
+    validName(p.name) &&
+    Number.isInteger(p.dept) &&
+    p.dept >= 0 &&
+    p.dept < departmentCount
+  )
 }
 function validBid(b: Bid, teamCount: number) {
   return (
@@ -50,11 +53,16 @@ export function readBackup(text: string, now: number): Game {
   const fail = () => {
     throw new Error('Invalid auction backup')
   }
+  if (source.format !== 'lwp-auction-v2') fail()
   if (
-    source.format !== 'lwp-auction-v1' ||
-    JSON.stringify(source.departments) !== JSON.stringify(departments)
+    !Array.isArray(g.departments) ||
+    !g.departments.length ||
+    !g.departments.every(validName) ||
+    new Set(g.departments.map((d) => d.trim().toLowerCase())).size !==
+      g.departments.length
   )
     fail()
+  const validDept = (p: Player) => validPlayer(p, g.departments.length)
   if (
     !Array.isArray(g.teams) ||
     g.teams.length < startingTeamNames.length ||
@@ -63,11 +71,11 @@ export function readBackup(text: string, now: number): Game {
     fail()
   if (
     !Array.isArray(g.queue) ||
-    !g.queue.every(validPlayer) ||
+    !g.queue.every(validDept) ||
     !Array.isArray(g.history) ||
     !g.history.every(
       (p) =>
-        validPlayer(p) &&
+        validDept(p) &&
         (p.bid === undefined || validBid(p.bid, g.teams.length)),
     )
   )
