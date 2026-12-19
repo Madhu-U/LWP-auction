@@ -1,11 +1,6 @@
-export const departments = [
-  'Production',
-  'Marketing and Artist Management',
-  'IKSHA',
-  'Design',
-  'Support Staff',
-  'Accounts and Admin',
-]
+import { roster } from './roster.ts'
+
+export const departments = Object.keys(roster)
 export const budget = 1000,
   minimum = 20,
   step = 10,
@@ -36,29 +31,19 @@ export function newGame(teams: Team[], queue: Player[]): Game {
     deadline: null,
   }
 }
-export function sample() {
+export function eventGame() {
   const teams = [
-    ['Sleigh Riders', 'Aditi Rao'],
-    ['Reindeer Rebels', 'Rohan Das'],
-    ['Snow Squad', 'Meera Nair'],
-    ['Jingle Bells', 'Karthik Iyer'],
-    ['Cookie Crew', 'Priya Shah'],
-    ['North Stars', 'Vikram Singh'],
-  ].map(([name, captain]) => ({ name, captain }))
-  const players = [
-    'Arjun Menon,Diya Kumar,Aditya Roy,Shruti Raj,Rahul Dev,Nisha Varma,Manoj Paul,Kavya Suresh',
-    'Amal Jacob,Riya Sen,Rajesh Kumar,Nitya Jose,Sid Nair,Sneha Reddy',
-    'Harish Rao,Ravi Patel,Tanya Thomas,Kevin Francis',
-    'Asha Mathew,Manu Kiran,Akshay Raj,Deepa Joseph,Sanjay Shah,Nikhil Das,Krishna Mohan,Neha Jain',
-    'Bina Mary,Sharan Rao,John Paul,Lakshmi Ravi',
-    'Anjali Roy,Arun Raj,Nina Gupta,Akhil George,Sarah James,Vinay Prasad',
-  ]
-  return newGame(
-    teams,
-    players.flatMap((names, dept) =>
-      names.split(',').map((name) => ({ name, dept })),
-    ),
+    'Sleigh Riders',
+    'Reindeer Rebels',
+    'Snow Squad',
+    'Jingle Bells',
+    'Cookie Crew',
+    'North Stars',
+  ].map((name, i) => ({ name, captain: `Captain ${i + 1}` }))
+  const queue = Object.values(roster).flatMap((names, dept) =>
+    names.map((name) => ({ name, dept })),
   )
+  return newGame(teams, queue)
 }
 export function standings(g: Game) {
   const dept = g.queue[0]?.dept

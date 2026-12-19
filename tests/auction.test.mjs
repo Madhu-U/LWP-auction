@@ -1,13 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { act, advance, sample, standings, newGame } from '../src/auction.ts'
+import {
+  act,
+  advance,
+  eventGame,
+  standings,
+  newGame,
+  departments,
+} from '../src/auction.ts'
 
 const start = (g) => act(g, { type: 'start' }, 0)
 const bid = (g, team, price, t = 1) => act(g, { type: 'bid', team, price }, t)
 const next = (g) => act(g, { type: 'next' }, 100)
 const sell = (g, i) => next(bid(start(g), i, 150))
 test('10 seconds for opening bids, then exactly 30 seconds to raise in tens', () => {
-  let g = start(sample())
+  let g = start(eventGame())
   for (const invalid of [0, 15, 25, 160, Infinity])
     assert.equal(bid(g, 0, invalid), g)
   g = bid(g, 0, 80, 9999)
@@ -24,7 +31,7 @@ test('10 seconds for opening bids, then exactly 30 seconds to raise in tens', ()
   assert.equal(advance(g, 50000), g)
 })
 test('pause, reload, undo and resume preserve remaining time', () => {
-  let g = act(bid(start(sample()), 0, 50), { type: 'pause' }, 9200)
+  let g = act(bid(start(eventGame()), 0, 50), { type: 'pause' }, 9200)
   assert.equal(bid(g, 1, 60), g)
   g = act(JSON.parse(JSON.stringify(g)), { type: 'undoBid' }, 50000)
   assert.equal(g.bids.length, 0)
@@ -34,20 +41,20 @@ test('pause, reload, undo and resume preserve remaining time', () => {
   assert.equal(advance(g, 90800).phase, 'unsold')
 })
 test('cap closes immediately, undo restores player and points', () => {
-  let g = bid(start(sample()), 4, 150)
+  let g = bid(start(eventGame()), 4, 150)
   assert.equal(g.phase, 'sold')
   assert.equal(standings(g)[4].left, 850)
-  assert.deepEqual(act(g, { type: 'undoResult' }, 100), sample())
+  assert.deepEqual(act(g, { type: 'undoResult' }, 100), eventGame())
 })
 test('sit out until counts equal, then allow all six again', () => {
-  let g = sell(sample(), 0)
+  let g = sell(eventGame(), 0)
   assert.equal(standings(g)[0].reason, 'Sitting out')
   assert.equal(bid(start(g), 0, 20).bids.length, 0)
   for (let i = 1; i < 6; i++) g = sell(g, i)
   assert.ok(standings(g).every((t) => !t.reason))
 })
 test('first picks for teams left out of a short department', () => {
-  const g = sample()
+  const g = eventGame()
   let s = newGame(g.teams, [...g.queue.slice(0, 2), ...g.queue.slice(8, 14)])
   s = sell(sell(s, 0), 1)
   for (let i = 2; i < 6; i++) {
@@ -58,7 +65,7 @@ test('first picks for teams left out of a short department', () => {
   assert.equal(standings(s)[1].reason, '')
 })
 test('budget cap and exhausted teams do not deadlock the department', () => {
-  const g = sample()
+  const g = eventGame()
   g.history = Array.from({ length: 7 }, (_, i) => ({
     name: 'Player ' + i,
     dept: 0,
@@ -73,13 +80,13 @@ test('budget cap and exhausted teams do not deadlock the department', () => {
   assert.equal(standings(t)[0].reason, '')
 })
 test('skip and no bids both go to unsold and can be retried', () => {
-  let g = next(act(sample(), { type: 'skip' }, 0))
+  let g = next(act(eventGame(), { type: 'skip' }, 0))
   g = next(advance(start(g), 50000))
   assert.equal(g.history.length, 2)
-  assert.deepEqual(act(g, { type: 'retry' }, 50000), sample())
+  assert.deepEqual(act(g, { type: 'retry' }, 50000), eventGame())
 })
-test('full sample event completes without double sales', () => {
-  let g = sample()
+test('full event completes without double sales', () => {
+  let g = eventGame()
   while (g.queue.length) {
     const i = standings(g).findIndex((t) => !t.reason && t.left >= 20)
     assert.notEqual(i, -1)
@@ -87,10 +94,38 @@ test('full sample event completes without double sales', () => {
     g = next(advance(bid(start(g), i, 20), 40000))
     assert.equal(g.queue.length, previous - 1)
   }
-  assert.equal(g.history.length, 36)
-  assert.equal(new Set(g.history.map((p) => p.name)).size, 36)
+  assert.equal(g.history.length, 97)
+  assert.equal(new Set(g.history.map((p) => p.name)).size, 97)
   assert.equal(
     standings(g).reduce((s, t) => s + t.left, 0),
-    6000 - 36 * 20,
+    6000 - 97 * 20,
   )
+})
+
+test('the hierarchy chart groups list each player once', () => {
+  const { queue, teams } = eventGame()
+  const counts = Object.fromEntries(
+    departments.map((label, i) => [
+      label,
+      queue.filter((p) => p.dept === i).length,
+    ]),
+  )
+  assert.deepEqual(counts, {
+    'Government & Corporate Events': 8,
+    'Government & Sports Events': 9,
+    'LWE, IPs & Concerts': 5,
+    'Design Team': 8,
+    'Iksha & Kalanation': 23,
+    'Accounts and Finance': 14,
+    Admin: 3,
+    Warehouse: 4,
+    'Labour and Support Staff': 16,
+    Interns: 3,
+    Leadership: 4,
+  })
+  assert.equal(
+    new Set(queue.map((p) => p.name.toLowerCase().replace(/[. ]/g, ''))).size,
+    97,
+  )
+  assert.equal(teams.length, 6)
 })

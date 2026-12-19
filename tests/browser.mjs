@@ -28,16 +28,36 @@ try {
     await page.setViewportSize({ width, height: 844 })
     await noOverflow()
   }
+  await text('Player 1 of 97')
+  await text('PB Gowda')
+  await page.evaluate(() => {
+    localStorage.removeItem('lwp.auction.v2')
+    localStorage.setItem(
+      'lwp.auction.v1',
+      JSON.stringify({ phase: 'ready', queue: [] }),
+    )
+  })
+  await page.reload()
+  await click('Player 1 of 97')
+  await page.getByText('97. Shruthi Sunagar').waitFor()
+  await click('Close')
   await click('Setup')
+  assert.equal(await page.locator('textarea').count(), 11)
+  await page
+    .getByRole('textbox', { name: 'Captain 1', exact: true })
+    .fill('Host One')
   await click('Clear player list')
   await page
     .getByRole('textbox', { name: 'Team 1', exact: true })
     .fill('Snow Team')
   await page
-    .getByRole('textbox', { name: 'Production', exact: true })
+    .getByRole('textbox', {
+      name: 'Government & Corporate Events',
+      exact: true,
+    })
     .fill('Jo Doe\nAlex Example')
   await page
-    .getByRole('textbox', { name: 'IKSHA', exact: true })
+    .getByRole('textbox', { name: 'Iksha & Kalanation', exact: true })
     .fill('Sam Last')
   await click('Save setup')
   await text('Jo Doe')
@@ -86,14 +106,21 @@ try {
   const download = page.waitForEvent('download')
   await click('Export CSV')
   const csv = await readFile(await (await download).path(), 'utf8')
-  assert.match(csv, /Jo Doe","Production","Snow Team","Aditi Rao","80"/)
-  assert.match(csv, /Alex Example","Production","Unsold"/)
+  assert.match(
+    csv,
+    /Jo Doe","Government & Corporate Events","Snow Team","Host One","80"/,
+  )
+  assert.match(csv, /Alex Example","Government & Corporate Events","Unsold"/)
   await click('Retry unsold (1)')
   await text('Alex Example')
   await click('Setup')
-  await click('Load sample auction')
+  await click('Restore event roster')
   await click('Start new auction')
-  await text('Player 1 of 36')
+  await page.reload()
+  await text('Player 1 of 97')
+  await text('Host One')
+  await text('Snow Team')
+  assert.ok(await page.evaluate(() => localStorage.getItem('lwp.auction.v1')))
   assert.deepEqual(errors, [])
   console.log('Offline auction passed at desktop, tablet and phone widths.')
 } finally {

@@ -3,7 +3,7 @@ import { Check, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   departments,
   newGame,
-  sample,
+  eventGame,
   type Game,
   type Player,
 } from './auction.ts'
@@ -35,11 +35,9 @@ export function Setup({
       .filter(Boolean)
       .map((name) => ({ name, dept })),
   )
-  const reset = (demo: boolean) => {
-    const g = sample()
+  const reset = (players: Player[]) => {
     setFresh(true)
-    setTeams(demo ? g.teams : teams)
-    setGroups(demo ? lists(g.queue) : lists([]))
+    setGroups(lists(players))
     setError('')
   }
   const progress = game.history.length > 0 || game.phase !== 'ready'
@@ -95,7 +93,10 @@ export function Setup({
       </div>
       <div className="scroll">
         <h3>Teams and captains</h3>
-        <p>Each team starts with 1,000 Christmas Points.</p>
+        <p>
+          Each team starts with 1,000 Christmas Points. Remove captains from the
+          player list if they won’t be auctioned.
+        </p>
         <div className="fields">
           <strong>Team name</strong>
           <strong>Captain</strong>
@@ -135,8 +136,9 @@ export function Setup({
         <div className="fields groups">
           {departments.map((d, i) => (
             <label key={d}>
-              {d}
+              {d} ({queue.filter((p) => p.dept === i).length})
               <textarea
+                aria-label={d}
                 value={groups[i]}
                 rows={5}
                 onChange={(e) =>
@@ -149,13 +151,13 @@ export function Setup({
           ))}
         </div>
         <div className="reset">
-          <button type="button" onClick={() => reset(false)}>
+          <button type="button" onClick={() => reset([])}>
             <Trash2 size={16} />
             {progress ? 'New auction' : 'Clear player list'}
           </button>
-          <button type="button" onClick={() => reset(true)}>
+          <button type="button" onClick={() => reset(eventGame().queue)}>
             <RotateCcw size={16} />
-            Load sample auction
+            Restore event roster
           </button>
         </div>
       </div>

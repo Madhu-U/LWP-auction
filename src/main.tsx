@@ -41,7 +41,7 @@ import {
   nextPrice,
   opening,
   live,
-  sample,
+  eventGame,
   standings,
   type Game,
   type Action,
@@ -54,7 +54,7 @@ import bell from '@lobehub/fluent-emoji-3d/assets/1f514.webp'
 import cookie from '@lobehub/fluent-emoji-3d/assets/1f36a.webp'
 import star from '@lobehub/fluent-emoji-3d/assets/1f31f.webp'
 const icons = [santa, deer, snow, bell, cookie, star]
-const storageKey = 'lwp.auction.v1'
+const storageKey = 'lwp.auction.v2'
 const pages = [
   ['Auction', Gavel],
   ['Teams', Users],
@@ -69,7 +69,7 @@ function load() {
     const saved = localStorage.getItem(storageKey)
     if (saved) return advance(JSON.parse(saved), Date.now())
   } catch {}
-  return sample()
+  return eventGame()
 }
 let context: AudioContext | undefined
 function tone(freq: number, duration = 0.12, delay = 0) {
@@ -790,8 +790,8 @@ function App() {
                 <>
                   <h3>Six captains, 1,000 points each</h3>
                   <p>
-                    Use Setup to replace the sample teams and players before the
-                    event. The host records bids on this screen.
+                    Use Setup to name the teams and captains and review the
+                    player list. The host records bids on this screen.
                   </p>
                   <h3>10 seconds for opening bids</h3>
                   <p>
