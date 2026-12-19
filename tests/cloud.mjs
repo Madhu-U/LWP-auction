@@ -93,6 +93,19 @@ try {
   ])
   const backup = readFileSync(await download.path())
   assert.equal(JSON.parse(backup).game.history[0].bid.price, 80)
+  await click(b, 'Close')
+  await click(b, 'Setup')
+  await click(b, 'Reset auction')
+  await text(b, 'Player 1 of 97')
+  await synced(b)
+  await a.reload()
+  await synced(a)
+  await text(a, 'Player 1 of 97')
+  await text(a, 'Online Seven')
+  await click(a, 'History')
+  await text(a, 'No results yet')
+  console.log('Reset synced to the other device and kept the added team')
+  await click(b, 'Host controls')
   await click(b, 'Sign out')
   await text(b, 'Practice · Local only')
   await text(b, 'Captain 1')
@@ -123,10 +136,12 @@ try {
   if (readError) throw readError
   assert.deepEqual(
     rows.map((r) => r.revision),
-    [1, 2, 3, 4, 5, 6],
+    [1, 2, 3, 4, 5, 6, 7],
   )
-  assert.equal(rows.at(-1).game.history[0].bid.price, 80)
-  assert.equal(rows.at(-1).game.history[0].bid.team, 6)
+  assert.equal(rows.at(-2).game.history[0].bid.price, 80)
+  assert.equal(rows.at(-2).game.history[0].bid.team, 6)
+  assert.deepEqual(rows.at(-1).game.history, [])
+  assert.equal(rows.at(-1).game.queue.length, 97)
   console.log('Every change saved once')
 } finally {
   await browser.close()

@@ -11,7 +11,8 @@ try {
   })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('dialog', (d) => d.accept())
+  let dismiss = false
+  page.on('dialog', (d) => (dismiss ? d.dismiss() : d.accept()))
   page.setDefaultTimeout(3500)
   await page.clock.install()
   await page.goto(new URL('../dist/index.html', import.meta.url).href)
@@ -61,6 +62,14 @@ try {
     .fill('Sam Last')
   await click('Save setup')
   await text('Jo Doe')
+  await text('Round 1')
+  assert.doesNotMatch(
+    await page.locator('main').innerText(),
+    /Government & Corporate Events/,
+  )
+  await click('Auction rules')
+  await text('15 seconds for live bidding')
+  await click('Close')
   await click('Player 1 of 3')
   await page.getByText('3. Sam Last').waitFor()
   await click('Close')
@@ -74,6 +83,11 @@ try {
   await click('Resume')
   await page.clock.fastForward(10500)
   await text('Live bidding')
+  assert.doesNotMatch(
+    await page.locator('main').innerText(),
+    /Government & Corporate Events/,
+  )
+  assert.match(await page.locator('.clock').innerText(), /00:1[45]/)
   await page.keyboard.press('2')
   await text('Next bid 100 pts')
   await click('Undo bid')
@@ -82,7 +96,7 @@ try {
     await page.setViewportSize({ width, height: 844 })
     await noOverflow()
   }
-  await page.clock.fastForward(30500)
+  await page.clock.fastForward(15500)
   await text('Sold')
   await text('Snow Team · 80 pts')
   await click('Next player')
@@ -111,8 +125,26 @@ try {
     /Jo Doe","Government & Corporate Events","Snow Team","Host One","80"/,
   )
   assert.match(csv, /Alex Example","Government & Corporate Events","Unsold"/)
+  await click('Setup')
+  dismiss = true
+  const confirmation = page.waitForEvent('dialog')
+  await click('Reset auction')
+  assert.match((await confirmation).message(), /practice auction/)
+  dismiss = false
+  await click('Cancel')
   await click('Retry unsold (1)')
   await text('Alex Example')
+  await click('Setup')
+  await click('Reset auction')
+  await page.reload()
+  await text('Player 1 of 3')
+  await text('Jo Doe')
+  await text('Host One')
+  await text('Snow Team')
+  await click('History')
+  await text('No results yet')
+  await click('Back to auction')
+  await click('Skip player')
   await click('Setup')
   await click('Restore event roster')
   await click('Start new auction')
@@ -175,6 +207,15 @@ try {
   assert.match(
     await readFile(await (await updated).path(), 'utf8'),
     /Group 11","Leader 11","40"/,
+  )
+  await click('Setup')
+  await click('Reset auction')
+  await page.reload()
+  await text('Leader 11')
+  await text('Player 1 of 97')
+  assert.equal(
+    await page.locator('.team').filter({ hasText: '1,000' }).count(),
+    11,
   )
   assert.deepEqual(errors, [])
   console.log('Offline auction passed at desktop, tablet and phone widths.')

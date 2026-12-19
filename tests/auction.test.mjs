@@ -6,6 +6,7 @@ import {
   eventGame,
   standings,
   newGame,
+  resetAuction,
   departments,
 } from '../src/auction.ts'
 
@@ -13,7 +14,7 @@ const start = (g) => act(g, { type: 'start' }, 0)
 const bid = (g, team, price, t = 1) => act(g, { type: 'bid', team, price }, t)
 const next = (g) => act(g, { type: 'next' }, 100)
 const sell = (g, i) => next(bid(start(g), i, 150))
-test('10 seconds for opening bids, then exactly 30 seconds to raise in tens', () => {
+test('10 seconds for opening bids, then exactly 15 seconds to raise in tens', () => {
   let g = start(eventGame())
   for (const invalid of [0, 15, 25, 160, Infinity])
     assert.equal(bid(g, 0, invalid), g)
@@ -22,9 +23,9 @@ test('10 seconds for opening bids, then exactly 30 seconds to raise in tens', ()
   g = advance(g, 10000)
   assert.equal(g.phase, 'live')
   assert.equal(bid(g, 1, 110, 10001), g)
-  g = bid(g, 1, 90, 39999)
+  g = bid(g, 1, 90, 24999)
   assert.equal(g.phase, 'live')
-  g = bid(g, 2, 100, 40000)
+  g = bid(g, 2, 100, 25000)
   assert.equal(g.phase, 'sold')
   assert.deepEqual(g.history[0].bid, { team: 1, price: 90 })
   assert.equal(standings(g)[1].left, 910)
@@ -38,7 +39,7 @@ test('pause, reload, undo and resume preserve remaining time', () => {
   g = act(g, { type: 'resume' }, 60000)
   assert.equal(advance(g, 60799).phase, 'opening')
   assert.equal(advance(g, 60800).phase, 'live')
-  assert.equal(advance(g, 90800).phase, 'unsold')
+  assert.equal(advance(g, 75800).phase, 'unsold')
 })
 test('cap closes immediately, undo restores player and points', () => {
   let g = bid(start(eventGame()), 4, 150)
@@ -74,7 +75,7 @@ test('budget cap and exhausted teams do not deadlock the department', () => {
   g.queue = g.queue.filter((p) => p.dept === 1)
   const s = start(g)
   assert.equal(bid(s, 2, 30), s)
-  let t = next(advance(bid(s, 2, 20), 40000))
+  let t = next(advance(bid(s, 2, 20), 25000))
   assert.equal(standings(t)[2].left, 0)
   for (const i of [0, 1, 3, 4, 5]) t = sell(t, i)
   assert.equal(standings(t)[0].reason, '')
@@ -91,7 +92,7 @@ test('full event completes without double sales', () => {
     const i = standings(g).findIndex((t) => !t.reason && t.left >= 20)
     assert.notEqual(i, -1)
     const previous = g.queue.length
-    g = next(advance(bid(start(g), i, 20), 40000))
+    g = next(advance(bid(start(g), i, 20), 25000))
     assert.equal(g.queue.length, previous - 1)
   }
   assert.equal(g.history.length, 97)
@@ -166,4 +167,34 @@ test('the seventh team gets first pick after a department of six', () => {
       .slice(0, 6)
       .every((team) => !team.reason),
   )
+})
+
+test('reset restores custom teams and players after sales, skips and a live bid', () => {
+  const teams = [...eventGame().teams, { name: 'Ice', captain: 'Kim' }]
+  const game = newGame(teams, [
+    { name: 'Anna', dept: 0 },
+    { name: 'Ben', dept: 0 },
+    { name: 'Joe', dept: 1 },
+  ])
+  const sold = sell(game, 6)
+  const skipped = next(act(sold, { type: 'skip' }, 0))
+  const active = advance(bid(start(skipped), 0, 40), 10000)
+  assert.equal(active.bids.length, 1)
+  assert.deepEqual(resetAuction(active), game)
+  const done = next(act(active, { type: 'close' }, 12000))
+  assert.equal(done.queue.length, 0)
+  assert.deepEqual(resetAuction(done), game)
+  assert.deepEqual(resetAuction(act(done, { type: 'retry' }, 14000)), game)
+})
+
+test('older live saves cap the remaining time at 15 seconds without extending shorter bids', () => {
+  const old = {
+    ...eventGame(),
+    phase: 'live',
+    remaining: 30000,
+    deadline: 40000,
+  }
+  assert.equal(advance(old, 12000).deadline, 27000)
+  assert.equal(advance(old, 35000).deadline, 40000)
+  assert.equal(advance({ ...old, deadline: null }, 12000).remaining, 15000)
 })

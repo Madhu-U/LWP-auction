@@ -727,6 +727,22 @@ h3 {
 h3:first-child {
   margin-top: 0;
 }
+.setupHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.setupHeading h3 {
+  margin: 0;
+}
+.setupHeading button:enabled {
+  color: var(--red);
+}
+.setupHeading button:enabled:hover {
+  background: #fff1ee;
+}
 p {
   color: #52635d;
   font-size: 15px;

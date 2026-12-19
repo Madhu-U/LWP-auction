@@ -409,7 +409,11 @@ function App({
                 {full ? <Minimize /> : <Maximize />}
               </button>
             )}
-            <button className="outline" onClick={() => show('Auction setup')}>
+            <button
+              className="outline"
+              disabled={conflict}
+              onClick={() => show('Auction setup')}
+            >
               <Settings2 />
               Setup
             </button>
@@ -477,7 +481,7 @@ function App({
                         ? 'All rounds complete'
                         : result
                           ? status
-                          : `Round ${round}  ·  ${departments[player!.dept]}`}
+                          : `Round ${round}`}
                       <span />
                     </div>
                     <h1
@@ -884,6 +888,7 @@ function App({
         ) : modal === 'Auction setup' ? (
           <Setup
             game={g}
+            isHost={!!host}
             save={(next) => {
               setGame(next)
               setModal(null)
@@ -920,7 +925,7 @@ function App({
                     list. New teams start with the full budget, even
                     mid-auction.
                   </p>
-                  <h3>10 seconds for opening bids</h3>
+                  <h3>{opening / 1000} seconds for opening bids</h3>
                   <p>
                     Captains write down their bids. Select the highest eligible
                     amount from 20 to 150 in steps of 10, then tap that team or
@@ -928,7 +933,7 @@ function App({
                     teams and 0 selects team ten. Tap later teams to bid. For a
                     tie, the host chooses which bid to record first.
                   </p>
-                  <h3>30 seconds for live bidding</h3>
+                  <h3>{live / 1000} seconds for live bidding</h3>
                   <p>
                     The timer switches automatically. Select a different team to
                     raise by 10. With no opening bid, the first bid is 20. The

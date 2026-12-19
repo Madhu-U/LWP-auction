@@ -14,7 +14,7 @@ export const budget = 1000,
   step = 10,
   maximum = 150
 export const opening = 10000,
-  live = 30000
+  live = 15000
 export type Team = { name: string; captain: string }
 export type Player = { name: string; dept: number }
 export type Bid = { team: number; price: number }
@@ -38,6 +38,12 @@ export function newGame(teams: Team[], queue: Player[]): Game {
     remaining: opening,
     deadline: null,
   }
+}
+export function resetAuction(g: Game) {
+  const players = [...g.history, ...g.queue]
+    .map(({ name, dept }) => ({ name, dept }))
+    .sort((a, b) => a.dept - b.dept)
+  return newGame(g.teams, players)
 }
 export function eventGame() {
   const teams = startingTeamNames.map((name, i) => ({
@@ -103,6 +109,13 @@ function finish(g: Game): Game {
   }
 }
 export function advance(g: Game, now: number): Game {
+  if (g.phase === 'live' && g.remaining > live) {
+    g = {
+      ...g,
+      remaining: live,
+      deadline: g.deadline === null ? null : Math.min(g.deadline, now + live),
+    }
+  }
   if (g.deadline === null || now < g.deadline) return g
   if (g.phase === 'opening' && now < g.deadline + live)
     return { ...g, phase: 'live', deadline: g.deadline + live, remaining: live }

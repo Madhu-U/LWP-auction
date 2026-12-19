@@ -3,6 +3,7 @@ import { Check, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   departments,
   newGame,
+  resetAuction,
   eventGame,
   startingTeamNames,
   type Game,
@@ -18,10 +19,12 @@ const lists = (queue: Player[]) =>
   )
 export function Setup({
   game,
+  isHost,
   save,
   cancel,
 }: {
   game: Game
+  isHost: boolean
   save: (g: Game) => void
   cancel: () => void
 }) {
@@ -36,7 +39,7 @@ export function Setup({
       .filter(Boolean)
       .map((name) => ({ name, dept })),
   )
-  const reset = (players: Player[]) => {
+  const replaceRoster = (players: Player[]) => {
     setFresh(true)
     setGroups(lists(players))
     setError('')
@@ -47,7 +50,7 @@ export function Setup({
     teams.length > startingTeamNames.length &&
     !game.history.some((player) => player.bid?.team === last) &&
     !game.bids.some((bid) => bid.team === last)
-  function submit() {
+  function submit(reset = false) {
     const cleaned = teams.map((t) => ({
       name: t.name.trim(),
       captain: t.captain.trim(),
@@ -56,15 +59,23 @@ export function Setup({
       return setError('Enter a name for every team and captain.')
     if (new Set(cleaned.map((t) => t.name.toLowerCase())).size !== teams.length)
       return setError('Choose a different name for each team.')
-    if (
-      !queue.length &&
-      (fresh || (game.phase === 'ready' && !game.history.length))
-    )
+    if (!queue.length && (fresh || !game.history.length))
       return setError('Add at least one player to a department.')
     if (queue.some((p) => p.name.length > 64))
       return setError(
         'Keep player names under 65 characters. Use a new line for each player.',
       )
+    const updated = { ...game, teams: cleaned, queue }
+    if (reset) {
+      const next = resetAuction(updated)
+      if (
+        confirm(
+          `Reset the ${isHost ? 'live' : 'practice'} auction? This saves your setup, clears all bids and results, returns all ${next.queue.length} players to the queue and restores 1,000 points per team. This cannot be undone.`,
+        )
+      )
+        save(next)
+      return
+    }
     const active = game.phase === 'live' || game.phase === 'opening'
     if (
       !fresh &&
@@ -81,7 +92,7 @@ export function Setup({
       !confirm('Erase all bids and results and start a new auction?')
     )
       return
-    save(fresh ? newGame(cleaned, queue) : { ...game, teams: cleaned, queue })
+    save(fresh ? newGame(cleaned, queue) : updated)
   }
   return (
     <form
@@ -98,7 +109,16 @@ export function Setup({
         </button>
       </div>
       <div className="scroll">
-        <h3>Teams and captains ({teams.length})</h3>
+        <div className="setupHeading">
+          <h3>Teams and captains ({teams.length})</h3>
+          <button
+            type="button"
+            disabled={!progress || fresh}
+            onClick={() => submit(true)}
+          >
+            <RotateCcw /> Reset auction
+          </button>
+        </div>
         <p>
           Each team starts with 1,000 Christmas Points. Remove captains from the
           player list if they won’t be auctioned.
@@ -160,8 +180,8 @@ export function Setup({
         </p>
         {!fresh && progress && (
           <p>
-            Existing results and budgets will be kept. Choose New auction below
-            to clear them.
+            Save setup keeps results and budgets. Reset auction puts sold and
+            unsold players back in the queue and restores all team budgets.
           </p>
         )}
         <div className="fields groups">
@@ -182,11 +202,14 @@ export function Setup({
           ))}
         </div>
         <div className="reset">
-          <button type="button" onClick={() => reset([])}>
+          <button type="button" onClick={() => replaceRoster([])}>
             <Trash2 size={16} />
-            {progress ? 'New auction' : 'Clear player list'}
+            Clear player list
           </button>
-          <button type="button" onClick={() => reset(eventGame().queue)}>
+          <button
+            type="button"
+            onClick={() => replaceRoster(eventGame().queue)}
+          >
             <RotateCcw size={16} />
             Restore event roster
           </button>
