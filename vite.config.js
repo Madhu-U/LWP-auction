@@ -7,6 +7,8 @@ function licenses() {
     'react',
     'react-dom',
     'lucide-react',
+    'write-excel-file',
+    'fflate',
     '@supabase/supabase-js',
     '@fontsource-variable/fraunces',
     '@fontsource-variable/dm-sans',

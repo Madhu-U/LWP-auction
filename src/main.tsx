@@ -35,6 +35,7 @@ import { Tree, Winter } from './Art'
 import { Host, lastHost } from './cloud'
 import { HostPanel } from './HostPanel'
 import { Setup } from './Setup'
+import { teamWorkbook } from './teamWorkbook'
 import {
   act,
   advance,
@@ -139,6 +140,15 @@ function exportResults(g: Game) {
   link.download = 'LWP-auction-results.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
+async function exportTeams(game: Game) {
+  try {
+    await teamWorkbook(game).toFile('LWP-auction-teams.xlsx')
+  } catch {
+    alert(
+      'Could not create the Excel file. Try again or export the CSV from History.',
+    )
+  }
 }
 function Badge({ i }: { i: number }) {
   return (
@@ -793,10 +803,24 @@ function App({
             <>
               <div className="heading">
                 <h1>Team rosters</h1>
-                <button className="outline" onClick={() => navigate('Auction')}>
-                  <Gavel />
-                  Back to auction
-                </button>
+                <div className="actions">
+                  {done && (
+                    <button
+                      className="primary"
+                      onClick={() => void exportTeams(g)}
+                    >
+                      <Download />
+                      Export Excel
+                    </button>
+                  )}
+                  <button
+                    className="outline"
+                    onClick={() => navigate('Auction')}
+                  >
+                    <Gavel />
+                    Back to auction
+                  </button>
+                </div>
               </div>
               <div className="rosters">
                 {teams.map((t, i) => (

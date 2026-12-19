@@ -17,13 +17,15 @@
     "@supabase/supabase-js": "^2.120.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "write-excel-file": "^4.1.20"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
+    "read-excel-file": "^9.3.29",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vite-plugin-singlefile": "^2.3.4"

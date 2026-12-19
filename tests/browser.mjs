@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import readXlsxFile from 'read-excel-file/node'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 const browser = await chromium.launch({
@@ -116,6 +117,38 @@ try {
   await text('Auction complete')
   await click('View teams')
   await text('920 pts left')
+  await page.reload()
+  await click('Teams')
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await noOverflow()
+  }
+  const workbook = page.waitForEvent('download')
+  await click('Export Excel')
+  const file = await workbook
+  assert.equal(file.suggestedFilename(), 'LWP-auction-teams.xlsx')
+  const tabs = await readXlsxFile(await file.path())
+  assert.equal(tabs.length, 8)
+  assert.deepEqual(tabs[0].data[3], ['Snow Team', 'Host One', 1, 80, 920])
+  assert.deepEqual(tabs[0].data[4], [
+    'Reindeer Rebels',
+    'Captain 2',
+    0,
+    0,
+    1000,
+  ])
+  assert.equal(tabs[1].sheet, '1. Snow Team')
+  assert.deepEqual(tabs[1].data.slice(3), [
+    ['Jo Doe', 'Government & Corporate Events', 80],
+  ])
+  assert.deepEqual(tabs[6].data.slice(3), [
+    ['Sam Last', 'Iksha & Kalanation', 20],
+  ])
+  assert.equal(tabs[7].sheet, 'Unsold')
+  assert.deepEqual(tabs[7].data.slice(3), [
+    ['Alex Example', 'Government & Corporate Events'],
+  ])
+  await page.setViewportSize({ width: 1440, height: 844 })
   await click('History')
   const download = page.waitForEvent('download')
   await click('Export CSV')
@@ -134,6 +167,8 @@ try {
   await click('Cancel')
   await click('Retry unsold (1)')
   await text('Alex Example')
+  await click('Teams')
+  assert.equal(await button('Export Excel').count(), 0)
   await click('Setup')
   await click('Reset auction')
   await page.reload()
