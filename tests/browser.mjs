@@ -1,0 +1,101 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH,
+})
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1366, height: 768 },
+    offline: true,
+  })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('dialog', (d) => d.accept())
+  page.setDefaultTimeout(3500)
+  await page.clock.install()
+  await page.goto(new URL('../dist/index.html', import.meta.url).href)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const text = async (s) => page.getByText(s, { exact: true }).first().waitFor()
+  const noOverflow = async () =>
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+  for (const width of [1440, 1024, 900, 820, 768, 690, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await noOverflow()
+  }
+  await click('Setup')
+  await click('Clear player list')
+  await page
+    .getByRole('textbox', { name: 'Team 1', exact: true })
+    .fill('Snow Team')
+  await page
+    .getByRole('textbox', { name: 'Production', exact: true })
+    .fill('Jo Doe\nAlex Example')
+  await page
+    .getByRole('textbox', { name: 'IKSHA', exact: true })
+    .fill('Sam Last')
+  await click('Save setup')
+  await text('Jo Doe')
+  await click('Player 1 of 3')
+  await page.getByText('3. Sam Last').waitFor()
+  await click('Close')
+  await click('Start bidding')
+  await page.getByRole('combobox').selectOption('80')
+  await page.locator('.cards button').first().click()
+  await text('Leading')
+  await click('Pause')
+  await page.reload()
+  await text('Paused')
+  await click('Resume')
+  await page.clock.fastForward(10500)
+  await text('Live bidding')
+  await page.keyboard.press('2')
+  await text('Next bid 100 pts')
+  await click('Undo bid')
+  await text('Next bid 90 pts')
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await noOverflow()
+  }
+  await page.clock.fastForward(30500)
+  await text('Sold')
+  await text('Snow Team · 80 pts')
+  await click('Next player')
+  await click('Start bidding')
+  assert.equal(await page.locator('.cards button').first().isDisabled(), true)
+  await page.getByRole('combobox').selectOption('150')
+  await page.locator('.cards button').nth(1).click()
+  await text('Sold')
+  await click('Undo')
+  await text('Alex Example')
+  await click('Skip player')
+  await click('Next player')
+  await click('Start bidding')
+  await page.locator('.cards button').last().click()
+  await click('Sell now')
+  await click('Finish auction')
+  await text('Auction complete')
+  await click('View teams')
+  await text('920 pts left')
+  await click('History')
+  const download = page.waitForEvent('download')
+  await click('Export CSV')
+  const csv = await readFile(await (await download).path(), 'utf8')
+  assert.match(csv, /Jo Doe","Production","Snow Team","Aditi Rao","80"/)
+  assert.match(csv, /Alex Example","Production","Unsold"/)
+  await click('Retry unsold (1)')
+  await text('Alex Example')
+  await click('Setup')
+  await click('Load sample auction')
+  await click('Start new auction')
+  await text('Player 1 of 36')
+  assert.deepEqual(errors, [])
+  console.log('Offline auction passed at desktop, tablet and phone widths.')
+} finally {
+  await browser.close()
+}

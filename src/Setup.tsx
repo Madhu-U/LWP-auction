@@ -1,0 +1,178 @@
+import { useState } from 'react'
+import { Check, RotateCcw, Trash2, X } from 'lucide-react'
+import {
+  departments,
+  newGame,
+  sample,
+  type Game,
+  type Player,
+} from './auction.ts'
+
+const lists = (queue: Player[]) =>
+  departments.map((_, i) =>
+    queue
+      .filter((p) => p.dept === i)
+      .map((p) => p.name)
+      .join('\n'),
+  )
+export function Setup({
+  game,
+  save,
+  cancel,
+}: {
+  game: Game
+  save: (g: Game) => void
+  cancel: () => void
+}) {
+  const [teams, setTeams] = useState(game.teams)
+  const [groups, setGroups] = useState(() => lists(game.queue))
+  const [fresh, setFresh] = useState(false)
+  const [error, setError] = useState('')
+  const queue = groups.flatMap((str, dept) =>
+    str
+      .split(/[,\n]/)
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .map((name) => ({ name, dept })),
+  )
+  const reset = (demo: boolean) => {
+    const g = sample()
+    setFresh(true)
+    setTeams(demo ? g.teams : teams)
+    setGroups(demo ? lists(g.queue) : lists([]))
+    setError('')
+  }
+  const progress = game.history.length > 0 || game.phase !== 'ready'
+  function submit() {
+    const cleaned = teams.map((t) => ({
+      name: t.name.trim(),
+      captain: t.captain.trim(),
+    }))
+    if (cleaned.some((t) => !t.name || !t.captain))
+      return setError('Enter a name for every team and captain.')
+    if (new Set(cleaned.map((t) => t.name.toLowerCase())).size !== teams.length)
+      return setError('Choose a different name for each team.')
+    if (
+      !queue.length &&
+      (fresh || (game.phase === 'ready' && !game.history.length))
+    )
+      return setError('Add at least one player to a department.')
+    if (queue.some((p) => p.name.length > 64))
+      return setError(
+        'Keep player names under 65 characters. Use a new line for each player.',
+      )
+    const active = game.phase === 'live' || game.phase === 'opening'
+    if (
+      !fresh &&
+      active &&
+      (game.queue[0].dept !== queue[0]?.dept ||
+        game.queue[0].name !== queue[0]?.name)
+    )
+      return setError(
+        'Keep the current player first, or restart this bid before editing them.',
+      )
+    if (
+      fresh &&
+      progress &&
+      !confirm('Erase all bids and results and start a new auction?')
+    )
+      return
+    save(fresh ? newGame(cleaned, queue) : { ...game, teams: cleaned, queue })
+  }
+  return (
+    <form
+      className="setup"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <div className="modalHead">
+        <h2 id="dialogTitle">Auction setup</h2>
+        <button type="button" aria-label="Close" onClick={cancel}>
+          <X />
+        </button>
+      </div>
+      <div className="scroll">
+        <h3>Teams and captains</h3>
+        <p>Each team starts with 1,000 Christmas Points.</p>
+        <div className="fields">
+          <strong>Team name</strong>
+          <strong>Captain</strong>
+          {teams.map((t, i) =>
+            (['name', 'captain'] as const).map((key) => (
+              <input
+                key={i + key}
+                required
+                maxLength={32}
+                aria-label={`${key === 'name' ? 'Team' : 'Captain'} ${i + 1}`}
+                value={t[key]}
+                onChange={(e) =>
+                  setTeams(
+                    teams.map((old, j) =>
+                      i === j ? { ...t, [key]: e.target.value } : old,
+                    ),
+                  )
+                }
+              />
+            )),
+          )}
+        </div>
+        <h3>
+          {!fresh && progress ? 'Remaining players' : 'Players'} ({queue.length}
+          )
+        </h3>
+        <p>
+          Paste names in auction order, one per line or separated by commas.
+          Leave empty departments blank.
+        </p>
+        {!fresh && progress && (
+          <p>
+            Existing results and budgets will be kept. Choose New auction below
+            to clear them.
+          </p>
+        )}
+        <div className="fields groups">
+          {departments.map((d, i) => (
+            <label key={d}>
+              {d}
+              <textarea
+                value={groups[i]}
+                rows={5}
+                onChange={(e) =>
+                  setGroups(
+                    groups.map((s, j) => (j === i ? e.target.value : s)),
+                  )
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <div className="reset">
+          <button type="button" onClick={() => reset(false)}>
+            <Trash2 size={16} />
+            {progress ? 'New auction' : 'Clear player list'}
+          </button>
+          <button type="button" onClick={() => reset(true)}>
+            <RotateCcw size={16} />
+            Load sample auction
+          </button>
+        </div>
+      </div>
+      <div className="modalFoot">
+        {error ? (
+          <span role="alert">{error}</span>
+        ) : fresh && progress ? (
+          <span>Saving will reset all results.</span>
+        ) : null}
+        <button type="button" onClick={cancel}>
+          Cancel
+        </button>
+        <button className="primary" type="submit">
+          <Check size={17} />
+          {fresh && progress ? 'Start new auction' : 'Save setup'}
+        </button>
+      </div>
+    </form>
+  )
+}
