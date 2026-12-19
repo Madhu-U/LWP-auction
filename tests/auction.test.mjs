@@ -129,3 +129,41 @@ test('the hierarchy chart groups list each player once', () => {
   )
   assert.equal(teams.length, 6)
 })
+
+test('an added team gets its own budget without shifting earlier sales', () => {
+  const game = sell(eventGame(), 2)
+  game.teams.push({ name: 'Polar Bears', captain: 'Host Seven' })
+  const before = standings(game)
+  assert.equal(before[2].left, 850)
+  assert.equal(before[6].left, 1000)
+  const sold = sell(game, 6)
+  assert.equal(standings(sold)[6].left, 850)
+  assert.equal(standings(sold)[6].reason, 'Sitting out')
+  assert.deepEqual(
+    sold.history.map((p) => p.bid.team),
+    [2, 6],
+  )
+  const undone = act(sold, { type: 'undoResult' }, 100)
+  assert.deepEqual(standings(undone), before)
+})
+
+test('the seventh team gets first pick after a department of six', () => {
+  const game = eventGame()
+  game.queue = [...game.queue.slice(0, 6), ...game.queue.slice(8, 15)]
+  game.teams.push({ name: 'Polar Bears', captain: 'Host Seven' })
+  let g = game
+  for (let i = 0; i < 6; i++) g = sell(g, i)
+  assert.ok(
+    standings(g)
+      .slice(0, 6)
+      .every((team) => team.reason === 'Waiting for first picks'),
+  )
+  assert.equal(standings(g)[6].reason, '')
+  g = sell(g, 6)
+  assert.equal(standings(g)[6].reason, 'Sitting out')
+  assert.ok(
+    standings(g)
+      .slice(0, 6)
+      .every((team) => !team.reason),
+  )
+})

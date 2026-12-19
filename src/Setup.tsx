@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Check, RotateCcw, Trash2, X } from 'lucide-react'
+import { Check, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import {
   departments,
   newGame,
   eventGame,
+  startingTeamNames,
   type Game,
   type Player,
 } from './auction.ts'
@@ -41,6 +42,11 @@ export function Setup({
     setError('')
   }
   const progress = game.history.length > 0 || game.phase !== 'ready'
+  const last = teams.length - 1
+  const canRemoveLast =
+    teams.length > startingTeamNames.length &&
+    !game.history.some((player) => player.bid?.team === last) &&
+    !game.bids.some((bid) => bid.team === last)
   function submit() {
     const cleaned = teams.map((t) => ({
       name: t.name.trim(),
@@ -92,7 +98,7 @@ export function Setup({
         </button>
       </div>
       <div className="scroll">
-        <h3>Teams and captains</h3>
+        <h3>Teams and captains ({teams.length})</h3>
         <p>
           Each team starts with 1,000 Christmas Points. Remove captains from the
           player list if they won’t be auctioned.
@@ -105,6 +111,8 @@ export function Setup({
               <input
                 key={i + key}
                 required
+                autoFocus={i >= game.teams.length && key === 'name'}
+                placeholder={key === 'name' ? 'Team name' : 'Captain name'}
                 maxLength={32}
                 aria-label={`${key === 'name' ? 'Team' : 'Captain'} ${i + 1}`}
                 value={t[key]}
@@ -117,6 +125,29 @@ export function Setup({
                 }
               />
             )),
+          )}
+        </div>
+        <div className="teamActions">
+          <button
+            className="outline"
+            type="button"
+            onClick={() => {
+              setTeams([...teams, { name: '', captain: '' }])
+              setError('')
+            }}
+          >
+            <Plus /> Add team
+          </button>
+          {canRemoveLast && (
+            <button
+              type="button"
+              onClick={() => {
+                setTeams(teams.slice(0, -1))
+                setError('')
+              }}
+            >
+              <Trash2 /> Remove last team
+            </button>
           )}
         </div>
         <h3>

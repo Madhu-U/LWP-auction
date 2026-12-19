@@ -4,6 +4,7 @@ import {
   departments,
   maximum,
   minimum,
+  startingTeamNames,
   step,
   type Game,
   type Player,
@@ -32,11 +33,11 @@ function validName(v: unknown) {
 function validPlayer(p: Player) {
   return validName(p.name) && Number.isInteger(p.dept) && !!departments[p.dept]
 }
-function validBid(b: Bid) {
+function validBid(b: Bid, teamCount: number) {
   return (
     Number.isInteger(b.team) &&
     b.team >= 0 &&
-    b.team < 6 &&
+    b.team < teamCount &&
     Number.isInteger(b.price) &&
     b.price >= minimum &&
     b.price <= maximum &&
@@ -56,7 +57,7 @@ export function readBackup(text: string, now: number): Game {
     fail()
   if (
     !Array.isArray(g.teams) ||
-    g.teams.length !== 6 ||
+    g.teams.length < startingTeamNames.length ||
     !g.teams.every((t: Team) => validName(t.name) && validName(t.captain))
   )
     fail()
@@ -65,13 +66,15 @@ export function readBackup(text: string, now: number): Game {
     !g.queue.every(validPlayer) ||
     !Array.isArray(g.history) ||
     !g.history.every(
-      (p) => validPlayer(p) && (p.bid === undefined || validBid(p.bid)),
+      (p) =>
+        validPlayer(p) &&
+        (p.bid === undefined || validBid(p.bid, g.teams.length)),
     )
   )
     fail()
   if (
     !Array.isArray(g.bids) ||
-    !g.bids.every(validBid) ||
+    !g.bids.every((bid) => validBid(bid, g.teams.length)) ||
     !['ready', 'opening', 'live', 'sold', 'unsold'].includes(g.phase)
   )
     fail()

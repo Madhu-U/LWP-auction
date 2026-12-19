@@ -37,3 +37,17 @@ test('reject incompatible files and invalid teams, bids and players', () => {
   )
   assert.throws(() => readBackup(encode({ ...game, phase: 'sold' }), 0))
 })
+
+test('backup validation follows the number of teams for live bids and results', () => {
+  const game = eventGame()
+  game.teams.push({ name: 'Ice Caps', captain: 'Seventh Captain' })
+  const active = act(game, { type: 'start' }, 0)
+  const bidding = act(active, { type: 'bid', team: 6, price: 70 }, 500)
+  const sold = act(bidding, { type: 'close' }, 1000)
+  for (const state of [bidding, sold]) {
+    assert.deepEqual(readBackup(encode(state), 1200), state)
+    assert.throws(() =>
+      readBackup(encode({ ...state, teams: game.teams.slice(0, -1) }), 1200),
+    )
+  }
+})

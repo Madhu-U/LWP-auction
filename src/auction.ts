@@ -1,6 +1,14 @@
 import { roster } from './roster.ts'
 
 export const departments = Object.keys(roster)
+export const startingTeamNames = [
+  'Sleigh Riders',
+  'Reindeer Rebels',
+  'Snow Squad',
+  'Jingle Bells',
+  'Cookie Crew',
+  'North Stars',
+]
 export const budget = 1000,
   minimum = 20,
   step = 10,
@@ -32,14 +40,10 @@ export function newGame(teams: Team[], queue: Player[]): Game {
   }
 }
 export function eventGame() {
-  const teams = [
-    'Sleigh Riders',
-    'Reindeer Rebels',
-    'Snow Squad',
-    'Jingle Bells',
-    'Cookie Crew',
-    'North Stars',
-  ].map((name, i) => ({ name, captain: `Captain ${i + 1}` }))
+  const teams = startingTeamNames.map((name, i) => ({
+    name,
+    captain: `Captain ${i + 1}`,
+  }))
   const queue = Object.values(roster).flatMap((names, dept) =>
     names.map((name) => ({ name, dept })),
   )

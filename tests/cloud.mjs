@@ -52,11 +52,14 @@ try {
   console.log('Private test host signed in')
   await click(a, 'Setup')
   await a.getByLabel('Captain 1', { exact: true }).fill('Test host')
+  await click(a, 'Add team')
+  await a.getByLabel('Team 7', { exact: true }).fill('Online Seven')
+  await a.getByLabel('Captain 7', { exact: true }).fill('New captain')
   await click(a, 'Save setup')
   await synced(a)
   await click(a, 'Start bidding')
   await a.getByRole('combobox').selectOption('80')
-  await a.locator('.cards button').first().click()
+  await a.keyboard.press('7')
   await click(a, 'Pause')
   await synced(a)
   await a.reload()
@@ -64,6 +67,8 @@ try {
   const b = await device()
   await text(b, 'Paused')
   await text(b, 'Test host')
+  await text(b, 'New captain')
+  await text(b, 'Online Seven leads at 80 pts')
   console.log('Second device recovered the paused bid')
   await a.context().setOffline(true)
   await click(a, 'Sell now')
@@ -92,14 +97,13 @@ try {
   await text(b, 'Practice · Local only')
   await text(b, 'Captain 1')
   await click(b, 'Host sign in')
-  await b
-    .getByLabel('Restore backup')
-    .setInputFiles({
-      name: 'backup.json',
-      mimeType: 'application/json',
-      buffer: backup,
-    })
+  await b.getByLabel('Restore backup').setInputFiles({
+    name: 'backup.json',
+    mimeType: 'application/json',
+    buffer: backup,
+  })
   await text(b, 'Sold')
+  await text(b, 'Online Seven · 80 pts')
   console.log('Sign out returned to practice, backup restored')
   const host = createClient(
     url,
@@ -122,6 +126,7 @@ try {
     [1, 2, 3, 4, 5, 6],
   )
   assert.equal(rows.at(-1).game.history[0].bid.price, 80)
+  assert.equal(rows.at(-1).game.history[0].bid.team, 6)
   console.log('Every change saved once')
 } finally {
   await browser.close()

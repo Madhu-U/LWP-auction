@@ -46,6 +46,7 @@ import {
   opening,
   live,
   eventGame,
+  startingTeamNames,
   standings,
   type Game,
   type Action,
@@ -57,7 +58,23 @@ import snow from '@lobehub/fluent-emoji-3d/assets/26c4.webp'
 import bell from '@lobehub/fluent-emoji-3d/assets/1f514.webp'
 import cookie from '@lobehub/fluent-emoji-3d/assets/1f36a.webp'
 import star from '@lobehub/fluent-emoji-3d/assets/1f31f.webp'
-const icons = [santa, deer, snow, bell, cookie, star]
+import gift from '@lobehub/fluent-emoji-3d/assets/1f381.webp'
+import tree from '@lobehub/fluent-emoji-3d/assets/1f384.webp'
+import sled from '@lobehub/fluent-emoji-3d/assets/1f6f7.webp'
+import snowflake from '@lobehub/fluent-emoji-3d/assets/2744-fe0f.webp'
+const icons = [
+  santa,
+  deer,
+  snow,
+  bell,
+  cookie,
+  star,
+  gift,
+  tree,
+  sled,
+  snowflake,
+]
+const bidKeys = '1234567890'
 const storageKey = 'lwp.auction.v2'
 const pages = [
   ['Auction', Gavel],
@@ -126,7 +143,7 @@ function exportResults(g: Game) {
 function Badge({ i }: { i: number }) {
   return (
     <span className={'badge team' + i}>
-      <img alt="" src={icons[i]} />
+      {icons[i] ? <img alt="" src={icons[i]} /> : i + 1}
     </span>
   )
 }
@@ -185,6 +202,7 @@ function App({
     done = ready && !g.queue.length
   const player = result ? g.history.at(-1) : g.queue[0]
   const teams = standings(g)
+  const expanded = teams.length > startingTeamNames.length
   const leader = g.bids.at(-1)
   const price =
     g.phase === 'opening' ? Math.max(requested, nextPrice(g)) : nextPrice(g)
@@ -192,6 +210,7 @@ function App({
     Math.max(0, g.deadline === null ? g.remaining : g.deadline - now) / 1000,
   )
   const unsold = g.history.filter((p) => !p.bid).length
+  const bidLabel = expanded ? `Bid ${price}` : `Bid ${price} pts`
   const available = teams.some((t) => !t.reason)
   const send = (action: Action) => {
     const time = Date.now()
@@ -303,8 +322,8 @@ function App({
         e.target instanceof HTMLSelectElement
       )
         return
-      const i = Number(e.key) - 1
-      if (i >= 0 && i < 6 && canBid(i)) bid(i)
+      const i = bidKeys.indexOf(e.key)
+      if (i >= 0 && i < teams.length && canBid(i)) bid(i)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -637,7 +656,7 @@ function App({
                 )}
               </section>
               <div className="heading">
-                <h2>Teams</h2>
+                <h2>Teams ({teams.length})</h2>
                 {active ? (
                   <div className="bidTools">
                     <button
@@ -693,7 +712,7 @@ function App({
                   continue.
                 </p>
               )}
-              <div className="cards">
+              <div className={expanded ? 'cards expanded' : 'cards'}>
                 {teams.map((t, i) => {
                   const winning = leader?.team === i
                   const enabled = canBid(i)
@@ -706,7 +725,7 @@ function App({
                         ? 'Insufficient points'
                         : paused
                           ? 'Paused'
-                          : `Bid ${price} pts`)
+                          : bidLabel)
                   return (
                     <button
                       key={i}
@@ -728,7 +747,7 @@ function App({
                           <span className="bid">
                             {winning && <Check />}
                             {label}
-                            {enabled && <kbd>{i + 1}</kbd>}
+                            {enabled && bidKeys[i] && <kbd>{bidKeys[i]}</kbd>}
                           </span>
                         ) : (
                           <span
@@ -895,17 +914,19 @@ function App({
                 </>
               ) : (
                 <>
-                  <h3>Six captains, 1,000 points each</h3>
+                  <h3>1,000 points per team</h3>
                   <p>
-                    Use Setup to name the teams and captains and review the
-                    player list. The host records bids on this screen.
+                    Use Setup to add teams, name captains and review the player
+                    list. New teams start with the full budget, even
+                    mid-auction.
                   </p>
                   <h3>10 seconds for opening bids</h3>
                   <p>
                     Captains write down their bids. Select the highest eligible
                     amount from 20 to 150 in steps of 10, then tap that team or
-                    press its number key. For a tie, the host chooses which bid
-                    to record first.
+                    press its displayed key. Keys 1–9 select the first nine
+                    teams and 0 selects team ten. Tap later teams to bid. For a
+                    tie, the host chooses which bid to record first.
                   </p>
                   <h3>30 seconds for live bidding</h3>
                   <p>
@@ -917,9 +938,9 @@ function App({
                   <h3>Balance each department</h3>
                   <p>
                     Only teams with the fewest players from this department and
-                    at least 20 points can bid. If a department has fewer than
-                    six players, teams left out get first pick in the next
-                    department.
+                    at least 20 points can bid. If a department has fewer
+                    players than teams, teams left out get first pick in the
+                    next department.
                   </p>
                   <h3>Corrections and breaks</h3>
                   <p>
