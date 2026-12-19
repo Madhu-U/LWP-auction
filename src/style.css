@@ -1276,3 +1276,81 @@ label {
     padding-inline: 6px;
   }
 }
+.sessionBar,
+.sessionBar span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sessionBar {
+  margin: -16px 0 10px;
+  justify-content: space-between;
+  color: var(--green);
+  font-weight: 680;
+  font-size: 14px;
+}
+.sessionBar button {
+  font-size: 14px;
+}
+.sessionBar svg {
+  height: 17px;
+  width: 17px;
+}
+.sessionBar .attention {
+  color: #9a5112;
+}
+.hostPanel form,
+.hostPanel {
+  display: grid;
+  gap: 14px;
+}
+.hostPanel h3 {
+  margin: 6px 0 0;
+}
+.hostPanel input {
+  margin-top: 6px;
+}
+.hostPanel button {
+  justify-self: start;
+}
+.upload {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  position: relative;
+  border: 1px solid #d7ded7;
+  padding: 0 16px;
+  min-height: 44px;
+  border-radius: 11px;
+}
+.upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  margin: 0;
+}
+.upload:focus-within {
+  outline: 3px solid #8d5610;
+}
+.hostPanel .actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 690px) {
+  .sessionBar {
+    margin: -10px 0 4px;
+  }
+  .sessionBar,
+  .sessionBar button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .sessionBar button {
+    padding: 0 4px;
+  }
+  .sessionBar svg {
+    width: 14px;
+  }
+}

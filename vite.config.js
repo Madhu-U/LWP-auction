@@ -7,6 +7,7 @@ function licenses() {
     'react',
     'react-dom',
     'lucide-react',
+    '@supabase/supabase-js',
     '@fontsource-variable/fraunces',
     '@fontsource-variable/dm-sans',
   ].map(

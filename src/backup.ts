@@ -1,0 +1,99 @@
+import {
+  advance,
+  budget,
+  departments,
+  maximum,
+  minimum,
+  step,
+  type Game,
+  type Player,
+  type Bid,
+  type Team,
+} from './auction.ts'
+
+export function downloadBackup(game: Game) {
+  const link = document.createElement('a')
+  const blob = new Blob(
+    [JSON.stringify({ format: 'lwp-auction-v1', departments, game })],
+    { type: 'application/json' },
+  )
+  link.href = URL.createObjectURL(blob)
+  link.download =
+    'auction-' +
+    new Date().toISOString().slice(0, 19).replaceAll(':', '-') +
+    '.json'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+}
+
+function validName(v: unknown) {
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= 64
+}
+function validPlayer(p: Player) {
+  return validName(p.name) && Number.isInteger(p.dept) && !!departments[p.dept]
+}
+function validBid(b: Bid) {
+  return (
+    Number.isInteger(b.team) &&
+    b.team >= 0 &&
+    b.team < 6 &&
+    Number.isInteger(b.price) &&
+    b.price >= minimum &&
+    b.price <= maximum &&
+    b.price % step === 0
+  )
+}
+export function readBackup(text: string, now: number): Game {
+  const source = JSON.parse(text)
+  const g: Game = source.game
+  const fail = () => {
+    throw new Error('Invalid auction backup')
+  }
+  if (
+    source.format !== 'lwp-auction-v1' ||
+    JSON.stringify(source.departments) !== JSON.stringify(departments)
+  )
+    fail()
+  if (
+    !Array.isArray(g.teams) ||
+    g.teams.length !== 6 ||
+    !g.teams.every((t: Team) => validName(t.name) && validName(t.captain))
+  )
+    fail()
+  if (
+    !Array.isArray(g.queue) ||
+    !g.queue.every(validPlayer) ||
+    !Array.isArray(g.history) ||
+    !g.history.every(
+      (p) => validPlayer(p) && (p.bid === undefined || validBid(p.bid)),
+    )
+  )
+    fail()
+  if (
+    !Array.isArray(g.bids) ||
+    !g.bids.every(validBid) ||
+    !['ready', 'opening', 'live', 'sold', 'unsold'].includes(g.phase)
+  )
+    fail()
+  const active = g.phase === 'opening' || g.phase === 'live'
+  if (
+    !Number.isFinite(g.remaining) ||
+    g.remaining < 0 ||
+    g.remaining > 30000 ||
+    (g.deadline !== null && (!active || !Number.isSafeInteger(g.deadline)))
+  )
+    fail()
+  if (
+    (active && !g.queue.length) ||
+    (!active && g.phase !== 'ready' && !g.history.length)
+  )
+    fail()
+  const balances = g.teams.map(() => budget)
+  for (const p of g.history) if (p.bid) balances[p.bid.team] -= p.bid.price
+  if (
+    balances.some((n) => n < 0) ||
+    (active && g.bids.some((b) => balances[b.team] < b.price))
+  )
+    fail()
+  return advance(g, now)
+}

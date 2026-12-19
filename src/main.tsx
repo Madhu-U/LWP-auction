@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  Cloud,
+  LockKeyhole,
   Gavel,
   Users,
   History,
@@ -30,6 +32,8 @@ import {
 import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/fraunces/index.css'
 import { Tree, Winter } from './Art'
+import { Host, lastHost } from './cloud'
+import { HostPanel } from './HostPanel'
 import { Setup } from './Setup'
 import {
   act,
@@ -61,7 +65,7 @@ const pages = [
   ['History', History],
 ] as const
 type Page = (typeof pages)[number][0]
-type Modal = 'Auction setup' | 'Player queue' | 'Auction rules' | null
+type Modal = 'Host' | 'Auction setup' | 'Player queue' | 'Auction rules' | null
 const fmt = (n: number) => n.toLocaleString('en-US')
 const count = (n: number) => (n === 1 ? '1 player' : n + ' players')
 function load() {
@@ -126,8 +130,39 @@ function Badge({ i }: { i: number }) {
     </span>
   )
 }
-function App() {
-  const [g, setGame] = useState(load)
+function App({
+  host,
+  switchHost,
+  initialNotice,
+}: {
+  host: Host | null
+  switchHost: (host: Host | null) => void
+  initialNotice: string
+}) {
+  const [g, setGame] = useState(() =>
+    host ? advance(host.game, Date.now()) : load(),
+  )
+  const [, refresh] = useState(0)
+  const [notice, setNotice] = useState(initialNotice)
+  const conflict = host?.status === 'Conflict'
+  useEffect(() => {
+    if (!host) return
+    host.onChange = () => refresh((n) => n + 1)
+    const online = () => void host.flush()
+    const leaving = (e: BeforeUnloadEvent) => {
+      if (host.localError || host.pending) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('online', online)
+    window.addEventListener('beforeunload', leaving)
+    return () => {
+      host.stop()
+      window.removeEventListener('online', online)
+      window.removeEventListener('beforeunload', leaving)
+    }
+  }, [host])
   const [now, setNow] = useState(Date.now)
   const [page, setPage] = useState<Page>('Auction')
   const [modal, setModal] = useState<Modal>(null)
@@ -207,12 +242,14 @@ function App() {
     }
   }
   useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(g))
-      setError(false)
-    } catch {
-      setError(true)
-    }
+    if (host) host.save(g)
+    else
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(g))
+        setError(false)
+      } catch {
+        setError(true)
+      }
     if (sound && g.phase !== prevPhase.current) {
       if (g.phase === 'sold') {
         tone(660, 0.4)
@@ -223,7 +260,7 @@ function App() {
       if (g.phase === 'live') tone(880, 0.32)
     }
     prevPhase.current = g.phase
-  }, [g, sound])
+  }, [g, sound, host])
   useEffect(() => {
     if (!g.deadline) return
     const timer = setInterval(() => {
@@ -256,6 +293,7 @@ function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
+        conflict ||
         modal ||
         page !== 'Auction' ||
         e.ctrlKey ||
@@ -360,402 +398,471 @@ function App() {
         </div>
       </header>
       <main className={active ? 'shell bidding' : 'shell'} id="main">
-        {error && (
+        <div className="sessionBar">
+          <span
+            aria-live="polite"
+            className={
+              host && host.status !== 'Synced' && host.status !== 'Saving'
+                ? 'attention'
+                : ''
+            }
+          >
+            {host ? (
+              <>
+                <Cloud />
+                Host · {host.status}
+              </>
+            ) : (
+              <>Practice · Local only</>
+            )}
+          </span>
+          <button
+            onClick={() => {
+              setNotice('')
+              show('Host')
+            }}
+          >
+            <LockKeyhole />
+            {host ? 'Host controls' : 'Host sign in'}
+          </button>
+        </div>
+        {notice && <p role="alert">{notice}</p>}
+        {(error || host?.localError) && (
           <p role="alert">
-            Storage unavailable. Keep this window open and export your results
-            before closing.
+            Device storage unavailable. Keep this window open and download a
+            backup before closing.
           </p>
         )}
-        {page === 'Auction' ? (
-          <>
-            <section className="stage hero" data-enter="">
-              <div className="sky">
-                <Winter />
-                <div className="center" key={queueIndex} aria-live="polite">
-                  <div className="kicker">
-                    <span />
-                    {done
-                      ? 'All rounds complete'
-                      : result
-                        ? status
-                        : `Round ${round}  ·  ${departments[player!.dept]}`}
-                    <span />
-                  </div>
-                  <h1 className={(player?.name.length ?? 0) > 22 ? 'long' : ''}>
-                    {done ? 'Auction complete' : player!.name}
-                  </h1>
-                  {result ? (
-                    <div className="outcome">
-                      {leader ? (
-                        <>
-                          <Trophy />
-                          {teams[leader.team].name} · {leader.price} pts
-                        </>
-                      ) : (
-                        'No winning bid'
-                      )}
+        {conflict && (
+          <p role="alert">
+            Another session saved changes. Open Host controls to resolve the
+            conflict before bidding.
+          </p>
+        )}
+        {host?.status === 'Sign in again' && (
+          <p role="alert">
+            Open Host controls to sign in again. Changes are waiting on this
+            device.
+          </p>
+        )}
+        <div inert={conflict}>
+          {page === 'Auction' ? (
+            <>
+              <section className="stage hero" data-enter="">
+                <div className="sky">
+                  <Winter />
+                  <div className="center" key={queueIndex} aria-live="polite">
+                    <div className="kicker">
+                      <span />
+                      {done
+                        ? 'All rounds complete'
+                        : result
+                          ? status
+                          : `Round ${round}  ·  ${departments[player!.dept]}`}
+                      <span />
                     </div>
-                  ) : done ? (
-                    <div className="outcome">
-                      {count(g.history.length - unsold)} sold · {unsold} unsold
-                    </div>
-                  ) : leader ? (
-                    <div className="outcome">
-                      <Trophy />
-                      {teams[leader.team].name} leads at {leader.price} pts
-                    </div>
-                  ) : (
-                    <button
-                      className="queueButton"
-                      onClick={() => show('Player queue')}
+                    <h1
+                      className={(player?.name.length ?? 0) > 22 ? 'long' : ''}
                     >
-                      <ListOrdered />
-                      Player {queueIndex} of {g.history.length + g.queue.length}
-                      <ChevronDown />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {done ? (
-                <div className="tray end">
-                  {historyActions}
-                  <button className="primary" onClick={() => navigate('Teams')}>
-                    View teams
-                    <ArrowRight />
-                  </button>
-                </div>
-              ) : (
-                <div className="tray">
-                  <div className="stat">
-                    <span className="coin">
-                      <Coins />
-                    </span>
-                    <div>
-                      <small>
-                        {leader
-                          ? result
-                            ? 'Winning bid'
-                            : 'Current bid'
-                          : 'Opening bid'}
-                      </small>
-                      <div className="amount">
-                        {leader?.price ?? minimum} <span>pts</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    className={
-                      'stat clock' + (active && seconds <= 5 ? ' urgent' : '')
-                    }
-                  >
-                    <div
-                      className="ring"
-                      style={{
-                        background: `conic-gradient(currentColor ${(100 * seconds * 1000) / (g.phase === 'live' ? live : opening)}%,#e5e8e3 0)`,
-                      }}
-                    >
-                      <span>
-                        <Timer />
-                      </span>
-                    </div>
-                    <div>
-                      <small>
-                        {result
-                          ? 'Round timer'
-                          : paused
-                            ? 'Paused'
-                            : g.phase === 'live'
-                              ? 'Live bidding'
-                              : 'Initial bids'}
-                      </small>
-                      <div className="amount">
-                        00:{String(seconds).padStart(2, '0')}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="buttons">
-                    {ready ? (
-                      <>
-                        <button
-                          className="primary"
-                          disabled={!available}
-                          onClick={() => send({ type: 'start' })}
-                        >
-                          <Play fill="currentColor" />
-                          Start bidding
-                        </button>
-                        <button
-                          className="outline"
-                          onClick={() => send({ type: 'skip' })}
-                        >
-                          <SkipForward />
-                          Skip<span className="wide"> player</span>
-                        </button>
-                      </>
-                    ) : active ? (
-                      <>
-                        <button
-                          className="primary"
-                          onClick={() =>
-                            send({ type: paused ? 'resume' : 'pause' })
-                          }
-                        >
-                          {paused ? (
-                            <>
-                              <Play />
-                              Resume
-                            </>
-                          ) : (
-                            <>
-                              <Pause />
-                              Pause
-                            </>
-                          )}
-                        </button>
+                      {done ? 'Auction complete' : player!.name}
+                    </h1>
+                    {result ? (
+                      <div className="outcome">
                         {leader ? (
-                          <button
-                            className="outline"
-                            onClick={() => send({ type: 'close' })}
-                          >
-                            <Gavel />
-                            Sell now
-                          </button>
+                          <>
+                            <Trophy />
+                            {teams[leader.team].name} · {leader.price} pts
+                          </>
                         ) : (
-                          <button
-                            className="outline"
-                            onClick={() => send({ type: 'restart' })}
-                          >
-                            <RotateCcw />
-                            Restart
-                          </button>
+                          'No winning bid'
                         )}
-                      </>
+                      </div>
+                    ) : done ? (
+                      <div className="outcome">
+                        {count(g.history.length - unsold)} sold · {unsold}{' '}
+                        unsold
+                      </div>
+                    ) : leader ? (
+                      <div className="outcome">
+                        <Trophy />
+                        {teams[leader.team].name} leads at {leader.price} pts
+                      </div>
                     ) : (
-                      <>
-                        <button
-                          className="primary"
-                          onClick={() => send({ type: 'next' })}
-                        >
-                          {g.queue.length ? 'Next player' : 'Finish auction'}
-                          <ArrowRight />
-                        </button>
-                        <button className="outline" onClick={undoResult}>
-                          <Undo2 />
-                          Undo
-                        </button>
-                      </>
+                      <button
+                        className="queueButton"
+                        onClick={() => show('Player queue')}
+                      >
+                        <ListOrdered />
+                        Player {queueIndex} of{' '}
+                        {g.history.length + g.queue.length}
+                        <ChevronDown />
+                      </button>
                     )}
                   </div>
                 </div>
-              )}
-            </section>
-            <div className="heading">
-              <h2>Teams</h2>
-              {active ? (
-                <div className="bidTools">
-                  <button
-                    disabled={!leader}
-                    onClick={() => send({ type: 'undoBid' })}
-                  >
-                    <Undo2 />
-                    Undo bid
-                  </button>
-                  {g.phase === 'opening' ? (
-                    <label>
-                      Bid amount{' '}
-                      <select
-                        value={price}
-                        onChange={(e) => {
-                          setRequested(+e.target.value)
-                          e.currentTarget.blur()
+                {done ? (
+                  <div className="tray end">
+                    {historyActions}
+                    <button
+                      className="primary"
+                      onClick={() => navigate('Teams')}
+                    >
+                      View teams
+                      <ArrowRight />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="tray">
+                    <div className="stat">
+                      <span className="coin">
+                        <Coins />
+                      </span>
+                      <div>
+                        <small>
+                          {leader
+                            ? result
+                              ? 'Winning bid'
+                              : 'Current bid'
+                            : 'Opening bid'}
+                        </small>
+                        <div className="amount">
+                          {leader?.price ?? minimum} <span>pts</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={
+                        'stat clock' + (active && seconds <= 5 ? ' urgent' : '')
+                      }
+                    >
+                      <div
+                        className="ring"
+                        style={{
+                          background: `conic-gradient(currentColor ${(100 * seconds * 1000) / (g.phase === 'live' ? live : opening)}%,#e5e8e3 0)`,
                         }}
                       >
-                        {Array.from(
-                          { length: (maximum - nextPrice(g)) / step + 1 },
-                          (_, i) => nextPrice(g) + step * i,
-                        ).map((n) => (
-                          <option key={n} value={n}>
-                            {n} pts
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <b>Next bid {price} pts</b>
-                  )}
-                </div>
-              ) : (
-                <div className="limits">
-                  <span>
-                    Min <b>20</b>
-                  </span>
-                  <i />
-                  <span>
-                    Step <b>+10</b>
-                  </span>
-                  <i />
-                  <span>
-                    Max <b>150</b>
-                  </span>
-                </div>
-              )}
-            </div>
-            {ready && !done && !available && (
-              <p role="alert">
-                No team can afford the minimum bid. Skip this player to
-                continue.
-              </p>
-            )}
-            <div className="cards">
-              {teams.map((t, i) => {
-                const winning = leader?.team === i
-                const enabled = canBid(i)
-                const label = winning
-                  ? result
-                    ? 'Won'
-                    : 'Leading'
-                  : t.reason ||
-                    (t.left < price
-                      ? 'Insufficient points'
-                      : paused
-                        ? 'Paused'
-                        : `Bid ${price} pts`)
-                return (
-                  <button
-                    key={i}
-                    className={
-                      'team ' +
-                      (winning ? 'leading' : '') +
-                      (enabled ? ' enabled' : '')
-                    }
-                    onClick={() => (active ? bid(i) : navigate('Teams'))}
-                    disabled={active && !enabled}
-                  >
-                    <span className="teamTop">
-                      <Badge i={i} />
-                      <span className="identity">
-                        <strong>{t.name}</strong>
-                        <small>{t.captain}</small>
-                      </span>
-                      {active ? (
-                        <span className="bid">
-                          {winning && <Check />}
-                          {label}
-                          {enabled && <kbd>{i + 1}</kbd>}
+                        <span>
+                          <Timer />
                         </span>
+                      </div>
+                      <div>
+                        <small>
+                          {result
+                            ? 'Round timer'
+                            : paused
+                              ? 'Paused'
+                              : g.phase === 'live'
+                                ? 'Live bidding'
+                                : 'Initial bids'}
+                        </small>
+                        <div className="amount">
+                          00:{String(seconds).padStart(2, '0')}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="buttons">
+                      {ready ? (
+                        <>
+                          <button
+                            className="primary"
+                            disabled={!available}
+                            onClick={() => send({ type: 'start' })}
+                          >
+                            <Play fill="currentColor" />
+                            Start bidding
+                          </button>
+                          <button
+                            className="outline"
+                            onClick={() => send({ type: 'skip' })}
+                          >
+                            <SkipForward />
+                            Skip<span className="wide"> player</span>
+                          </button>
+                        </>
+                      ) : active ? (
+                        <>
+                          <button
+                            className="primary"
+                            onClick={() =>
+                              send({ type: paused ? 'resume' : 'pause' })
+                            }
+                          >
+                            {paused ? (
+                              <>
+                                <Play />
+                                Resume
+                              </>
+                            ) : (
+                              <>
+                                <Pause />
+                                Pause
+                              </>
+                            )}
+                          </button>
+                          {leader ? (
+                            <button
+                              className="outline"
+                              onClick={() => send({ type: 'close' })}
+                            >
+                              <Gavel />
+                              Sell now
+                            </button>
+                          ) : (
+                            <button
+                              className="outline"
+                              onClick={() => send({ type: 'restart' })}
+                            >
+                              <RotateCcw />
+                              Restart
+                            </button>
+                          )}
+                        </>
                       ) : (
-                        <span
-                          className="players"
-                          aria-label={count(t.players.length)}
-                        >
-                          <Users />
-                          {t.players.length}
-                        </span>
+                        <>
+                          <button
+                            className="primary"
+                            onClick={() => send({ type: 'next' })}
+                          >
+                            {g.queue.length ? 'Next player' : 'Finish auction'}
+                            <ArrowRight />
+                          </button>
+                          <button className="outline" onClick={undoResult}>
+                            <Undo2 />
+                            Undo
+                          </button>
+                        </>
                       )}
-                    </span>
-                    <span className="balance">
-                      <span>
-                        <Coins />
-                        {fmt(t.left)} <small>pts</small>
-                      </span>
-                      <span className="meter">
-                        <span style={{ width: t.left / 10 + '%' }} />
-                      </span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="foot">
-              <span>
-                <CheckCircle2 />
-                {error ? 'Storage unavailable' : 'Saved on this device'}
-              </span>
-              <button onClick={() => show('Auction rules')}>
-                <BookOpen />
-                Auction rules
-              </button>
-            </div>
-          </>
-        ) : page === 'Teams' ? (
-          <>
-            <div className="heading">
-              <h1>Team rosters</h1>
-              <button className="outline" onClick={() => navigate('Auction')}>
-                <Gavel />
-                Back to auction
-              </button>
-            </div>
-            <div className="rosters">
-              {teams.map((t, i) => (
-                <article className="team" key={i}>
-                  <div className="teamTop">
-                    <Badge i={i} />
-                    <div className="identity">
-                      <strong>{t.name}</strong>
-                      <small>{t.captain}</small>
                     </div>
                   </div>
-                  <div className="row">
-                    <strong>{count(t.players.length)}</strong>
-                    <b>{fmt(t.left)} pts left</b>
+                )}
+              </section>
+              <div className="heading">
+                <h2>Teams</h2>
+                {active ? (
+                  <div className="bidTools">
+                    <button
+                      disabled={!leader}
+                      onClick={() => send({ type: 'undoBid' })}
+                    >
+                      <Undo2 />
+                      Undo bid
+                    </button>
+                    {g.phase === 'opening' ? (
+                      <label>
+                        Bid amount{' '}
+                        <select
+                          value={price}
+                          onChange={(e) => {
+                            setRequested(+e.target.value)
+                            e.currentTarget.blur()
+                          }}
+                        >
+                          {Array.from(
+                            { length: (maximum - nextPrice(g)) / step + 1 },
+                            (_, i) => nextPrice(g) + step * i,
+                          ).map((n) => (
+                            <option key={n} value={n}>
+                              {n} pts
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <b>Next bid {price} pts</b>
+                    )}
                   </div>
-                  {t.players.map((p, j) => (
-                    <div className="row" key={j}>
-                      <span>
-                        {p.name}
-                        <small>{departments[p.dept]}</small>
+                ) : (
+                  <div className="limits">
+                    <span>
+                      Min <b>20</b>
+                    </span>
+                    <i />
+                    <span>
+                      Step <b>+10</b>
+                    </span>
+                    <i />
+                    <span>
+                      Max <b>150</b>
+                    </span>
+                  </div>
+                )}
+              </div>
+              {ready && !done && !available && (
+                <p role="alert">
+                  No team can afford the minimum bid. Skip this player to
+                  continue.
+                </p>
+              )}
+              <div className="cards">
+                {teams.map((t, i) => {
+                  const winning = leader?.team === i
+                  const enabled = canBid(i)
+                  const label = winning
+                    ? result
+                      ? 'Won'
+                      : 'Leading'
+                    : t.reason ||
+                      (t.left < price
+                        ? 'Insufficient points'
+                        : paused
+                          ? 'Paused'
+                          : `Bid ${price} pts`)
+                  return (
+                    <button
+                      key={i}
+                      className={
+                        'team ' +
+                        (winning ? 'leading' : '') +
+                        (enabled ? ' enabled' : '')
+                      }
+                      onClick={() => (active ? bid(i) : navigate('Teams'))}
+                      disabled={active && !enabled}
+                    >
+                      <span className="teamTop">
+                        <Badge i={i} />
+                        <span className="identity">
+                          <strong>{t.name}</strong>
+                          <small>{t.captain}</small>
+                        </span>
+                        {active ? (
+                          <span className="bid">
+                            {winning && <Check />}
+                            {label}
+                            {enabled && <kbd>{i + 1}</kbd>}
+                          </span>
+                        ) : (
+                          <span
+                            className="players"
+                            aria-label={count(t.players.length)}
+                          >
+                            <Users />
+                            {t.players.length}
+                          </span>
+                        )}
                       </span>
-                      <b>{p.bid!.price} pts</b>
-                    </div>
-                  ))}
-                </article>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="heading">
-              <h1>Auction history</h1>
-              {historyActions}
-            </div>
-            {!g.history.length ? (
-              <article className="empty">
-                <History size={36} />
-                <h2>No results yet</h2>
-                <p>Sold and unsold players will appear here.</p>
+                      <span className="balance">
+                        <span>
+                          <Coins />
+                          {fmt(t.left)} <small>pts</small>
+                        </span>
+                        <span className="meter">
+                          <span style={{ width: t.left / 10 + '%' }} />
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="foot">
+                <span>
+                  <CheckCircle2 />
+                  {error || host?.localError
+                    ? 'Storage unavailable'
+                    : 'Saved on this device'}
+                </span>
+                <button onClick={() => show('Auction rules')}>
+                  <BookOpen />
+                  Auction rules
+                </button>
+              </div>
+            </>
+          ) : page === 'Teams' ? (
+            <>
+              <div className="heading">
+                <h1>Team rosters</h1>
                 <button className="outline" onClick={() => navigate('Auction')}>
+                  <Gavel />
                   Back to auction
                 </button>
-              </article>
-            ) : (
-              <article className="history">
-                {g.history
-                  .slice()
-                  .reverse()
-                  .map((p, i) => (
-                    <div className="row" key={i}>
-                      <span>
-                        {p.name}
-                        <small>{departments[p.dept]}</small>
-                      </span>
-                      <strong>
-                        {p.bid ? teams[p.bid.team].name : 'Unsold'}
-                      </strong>
-                      <b>{p.bid ? p.bid.price + ' pts' : '—'}</b>
+              </div>
+              <div className="rosters">
+                {teams.map((t, i) => (
+                  <article className="team" key={i}>
+                    <div className="teamTop">
+                      <Badge i={i} />
+                      <div className="identity">
+                        <strong>{t.name}</strong>
+                        <small>{t.captain}</small>
+                      </div>
                     </div>
-                  ))}
-              </article>
-            )}
-          </>
-        )}
+                    <div className="row">
+                      <strong>{count(t.players.length)}</strong>
+                      <b>{fmt(t.left)} pts left</b>
+                    </div>
+                    {t.players.map((p, j) => (
+                      <div className="row" key={j}>
+                        <span>
+                          {p.name}
+                          <small>{departments[p.dept]}</small>
+                        </span>
+                        <b>{p.bid!.price} pts</b>
+                      </div>
+                    ))}
+                  </article>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="heading">
+                <h1>Auction history</h1>
+                {historyActions}
+              </div>
+              {!g.history.length ? (
+                <article className="empty">
+                  <History size={36} />
+                  <h2>No results yet</h2>
+                  <p>Sold and unsold players will appear here.</p>
+                  <button
+                    className="outline"
+                    onClick={() => navigate('Auction')}
+                  >
+                    Back to auction
+                  </button>
+                </article>
+              ) : (
+                <article className="history">
+                  {g.history
+                    .slice()
+                    .reverse()
+                    .map((p, i) => (
+                      <div className="row" key={i}>
+                        <span>
+                          {p.name}
+                          <small>{departments[p.dept]}</small>
+                        </span>
+                        <strong>
+                          {p.bid ? teams[p.bid.team].name : 'Unsold'}
+                        </strong>
+                        <b>{p.bid ? p.bid.price + ' pts' : '—'}</b>
+                      </div>
+                    ))}
+                </article>
+              )}
+            </>
+          )}
+        </div>
       </main>
       <dialog
         aria-labelledby="dialogTitle"
         ref={dialog}
         onCancel={() => setModal(null)}
       >
-        {modal === 'Auction setup' ? (
+        {modal === 'Host' ? (
+          <HostPanel
+            host={host}
+            game={g}
+            switchHost={switchHost}
+            close={() => setModal(null)}
+            restore={(game) => {
+              setGame(game)
+              setNow(Date.now())
+              setRequested(0)
+              setPage('Auction')
+              setModal(null)
+            }}
+          />
+        ) : modal === 'Auction setup' ? (
           <Setup
             game={g}
             save={(next) => {
@@ -830,4 +937,44 @@ function App() {
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+function Root() {
+  const [host, setHost] = useState<Host | null>(null)
+  const [loading, setLoading] = useState(() => !!lastHost())
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    const id = lastHost()
+    if (!id) return
+    async function resume(user: string) {
+      try {
+        setHost(await new Host(user).open())
+      } catch {
+        setNotice(
+          'Could not resume the live auction. Reconnect and use Host sign in.',
+        )
+      } finally {
+        setLoading(false)
+      }
+    }
+    void resume(id)
+  }, [])
+  if (loading) return <main className="shell">Restoring the host auction…</main>
+  return (
+    <App
+      key={host?.id ?? 'practice'}
+      host={host}
+      switchHost={(next) => {
+        setNotice('')
+        setHost(next)
+      }}
+      initialNotice={notice}
+    />
+  )
+}
+createRoot(document.getElementById('root')!).render(<Root />)
+if (
+  import.meta.env.PROD &&
+  location.protocol === 'https:' &&
+  'serviceWorker' in navigator
+) {
+  void navigator.serviceWorker.register('./sw.js').catch(() => {})
+}

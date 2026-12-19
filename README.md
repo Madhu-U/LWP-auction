@@ -1,8 +1,16 @@
 # LWP Christmas Auction
 
-Open [the live auction](https://madhu-u.github.io/LWP-auction/) in Chrome or Edge on the host laptop. The host enters bids on one screen. Other devices get independent sessions. Keep the same browser profile, address and tab throughout the event. The default roster is public. The browser saves edits and auction progress locally. Export results before starting a new auction.
+Open [the auction](https://madhu-u.github.io/LWP-auction/) in Chrome or Edge. The default roster is public. Visitors start in **Practice** and their edits stay in that browser.
 
-For offline use, run `npm run build` after installing dependencies and open `dist/index.html` before entering the roster. The offline file and the hosted site have separate saved data.
+## Running the event
+
+- Select **Host sign in** and enter the private host code on the event laptop. Wait for **Host · Synced**. Only the signed-in host can save or retrieve the live session. Practice edits are separate.
+- Use one host tab. Refreshing the tab keeps the session. A new tab or laptop requires signing in again. The same code loads the latest synced auction.
+- Each change saves on the host device and queues a snapshot for Supabase. If Wi-Fi drops, continue in the same tab. Keep it open until **Synced** appears. Offline changes stay on that device until sent. The hosted app caches its interface after an online visit in browsers with service workers enabled.
+- For a full recovery file, pause and use **Host controls → Download backup**. Keep this JSON private. To recover from a file, sign in and choose **Restore backup**. This replaces the current game after confirmation. CSV exports are for reporting.
+- If two devices submit competing changes, the second sees **Conflict**. Stop using the other device, download a backup of the local copy, then choose **Load cloud version** to continue from the database.
+- To switch devices or finish, pause if needed, wait for **Synced**, and sign out in **Host controls**. Use a trusted browser profile. Pending snapshots are stored locally, and signing out removes the current device’s host save.
+- For an offline practice session, open `dist/index.html` after building. The file and the website have separate local storage.
 
 ## Host guide
 
@@ -16,6 +24,8 @@ For offline use, run `npm run build` after installing dependencies and open `dis
 
 Use Node.js 24 or later. Run `npm ci`, then `npm run dev`. Run `npm test` for the auction rules and `npm run build` for type checking and the single-file build. Run `npx playwright install chromium` or set `CHROME_PATH` to an installed Chrome executable, then run `npm run test:browser` for the offline browser test.
 
-GitHub Pages serves the root of the `build/github-pages` branch. Publish the built `dist/index.html` there as `index.html` alongside an empty `.nojekyll` file. Changes to `main` alone do not update the live site.
+GitHub Pages serves the root of the `build/github-pages` branch. Publish `dist/index.html` and `dist/sw.js` there alongside an empty `.nojekyll` file. Changes to `main` alone do not update the live site.
+
+The database migration under `supabase/migrations` limits snapshot access to the authenticated owner with the server-assigned `auction_host` flag in app metadata. The client uses a publishable key. Never place host codes or administrative keys in the repository. The optional integration test in `tests/cloud.mjs` takes the project secret on standard input from a secure credential provider, uses an isolated temporary Auth user, and removes that user and its test snapshots on completion.
 
 Team artwork uses Microsoft Fluent Emoji distributed by LobeHub under the MIT license. Icons are from Lucide. Fraunces and DM Sans are distributed through Fontsource under the SIL Open Font License.
